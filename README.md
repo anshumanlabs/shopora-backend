@@ -25,15 +25,6 @@ mvn -o -Dmaven.test.skip=true -f <service>/pom.xml package
 # Run a service
 mvn -o spring-boot:run -f <service>/pom.xml
 ```
-
-Run all six services (each on its own port), then start the frontend:
-
-```bash
-cd shopora
-npm install
-npm run dev   # :5173, proxies /api to :8080
-```
-
 The frontend must be started with `VITE_DATA_SOURCE=api` (see `shopora/.env.development`) to talk to the backend instead of localStorage.
 
 ## Verified end-to-end flows (through gateway :8080)
