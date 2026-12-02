@@ -1,4 +1,6 @@
 package com.shopora.order.model;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -18,6 +20,8 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "orders")
 public class Order {
+  private static final Logger log = LoggerFactory.getLogger(Order.class);
+
 
   @Id
   private String id;

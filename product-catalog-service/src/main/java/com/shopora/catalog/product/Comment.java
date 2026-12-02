@@ -1,4 +1,6 @@
 package com.shopora.catalog.product;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -8,6 +10,8 @@ import java.time.LocalDate;
 @Entity
 @Table(name = "comments")
 public class Comment {
+  private static final Logger log = LoggerFactory.getLogger(Comment.class);
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;

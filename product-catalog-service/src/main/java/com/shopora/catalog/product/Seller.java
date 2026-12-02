@@ -1,4 +1,6 @@
 package com.shopora.catalog.product;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -6,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 @Entity
 @Table(name = "sellers")
 public class Seller {
+  private static final Logger log = LoggerFactory.getLogger(Seller.class);
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;

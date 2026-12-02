@@ -4,11 +4,15 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ProductDataLoader implements CommandLineRunner {
+  private static final Logger log = LoggerFactory.getLogger(ProductDataLoader.class);
+
 
   private final ProductRepository productRepository;
   private final SellerRepository sellerRepository;
@@ -21,14 +25,18 @@ public class ProductDataLoader implements CommandLineRunner {
   @Override
   public void run(String... args) {
     if (productRepository.count() > 0) {
+      log.info("ProductDataLoader: products already seeded, skipping");
       return;
     }
 
+    log.info("ProductDataLoader: seeding products");
     List<Seller> sellers = seedSellers();
     sellerRepository.saveAll(sellers);
+    log.info("ProductDataLoader: sellers seeded count={}", sellers.size());
 
     List<Product> products = seedProducts(sellers);
     productRepository.saveAll(products);
+    log.info("ProductDataLoader: products seeded count={}", products.size());
   }
 
   private List<Seller> seedSellers() {

@@ -6,11 +6,15 @@ import io.jsonwebtoken.security.Keys;
 import java.util.Date;
 import java.util.UUID;
 import javax.crypto.SecretKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class JwtService {
+  private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+
 
   private final SecretKey key;
   private final long accessExpiration;
@@ -20,13 +24,16 @@ public class JwtService {
       @Value("${app.jwt.access-expiration}") long accessExpiration) {
     this.key = Keys.hmacShaKeyFor(java.util.Base64.getDecoder().decode(secret));
     this.accessExpiration = accessExpiration;
+    log.info("JwtService initialized accessExpiration={}ms", accessExpiration);
   }
 
   public String generateAccessToken(User user) {
 
+    log.debug("JwtService.generateAccessToken called userId={}", user.getId());
+
     Date now = new Date();
 
-    return Jwts.builder()
+    String token = Jwts.builder()
         .subject(user.getId().toString())
         .claim("email", user.getEmail())
         .claim("role", user.getRole().name())
@@ -35,39 +42,54 @@ public class JwtService {
         .id(UUID.randomUUID().toString())
         .signWith(key)
         .compact();
+
+    log.info("JwtService.generateAccessToken completed userId={}", user.getId());
+    return token;
   }
 
   public String extractUserId(String token) {
 
-    return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
+    log.debug("JwtService.extractUserId called");
+    String userId = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
+    log.debug("JwtService.extractUserId completed userId={}", userId);
+    return userId;
   }
 
   public String extractEmail(String token) {
 
-    return Jwts.parser()
+    log.debug("JwtService.extractEmail called");
+    String email = Jwts.parser()
         .verifyWith(key)
         .build()
         .parseSignedClaims(token)
         .getPayload()
         .get("email", String.class);
+    log.debug("JwtService.extractEmail completed email={}", email);
+    return email;
   }
 
   public String extractRole(String token) {
 
-    return Jwts.parser()
+    log.debug("JwtService.extractRole called");
+    String role = Jwts.parser()
         .verifyWith(key)
         .build()
         .parseSignedClaims(token)
         .getPayload()
         .get("role", String.class);
+    log.debug("JwtService.extractRole completed role={}", role);
+    return role;
   }
 
   public boolean isTokenValid(String token) {
 
+    log.debug("JwtService.isTokenValid called");
     try {
       Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
+      log.debug("JwtService.isTokenValid completed valid=true");
       return true;
     } catch (Exception ex) {
+      log.warn("JwtService.isTokenValid completed valid=false error={}", ex.getMessage());
       return false;
     }
   }

@@ -4,6 +4,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -25,6 +27,8 @@ import reactor.core.publisher.Mono;
 @RestController
 @RequestMapping("/api")
 public class GatewayController {
+  private static final Logger log = LoggerFactory.getLogger(GatewayController.class);
+
 
   private final WebClient webClient;
   private final GatewayServiceProperties services;
@@ -37,6 +41,7 @@ public class GatewayController {
       GatewayServiceProperties services) {
     this.webClient = webClientBuilder.build();
     this.services = services;
+    log.info("GatewayController initialized");
   }
 
   @RequestMapping(
@@ -52,24 +57,31 @@ public class GatewayController {
       })
   public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request) {
     String path = request.getURI().getPath();
+    String method = request.getMethod() != null ? request.getMethod().name() : "UNKNOWN";
+
+    log.info("GatewayController.proxy called method={} path={}", method, path);
 
     if (request.getMethod() == HttpMethod.OPTIONS) {
+      log.debug("GatewayController.proxy handling OPTIONS preflight path={}", path);
       return forwardRequest(request, path, null);
     }
 
     if (path.startsWith("/api/v1/auth/register")
         || path.startsWith("/api/v1/auth/login")
         || path.startsWith("/api/v1/auth/validate")) {
+      log.debug("GatewayController.proxy public auth endpoint path={}", path);
       return forwardRequest(request, path, null);
     }
 
     if (isPublicEndpoint(path, request.getMethod())) {
+      log.debug("GatewayController.proxy public product endpoint path={}", path);
       return forwardRequest(request, path, null);
     }
 
     String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
     if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+      log.warn("GatewayController.proxy rejected: missing or invalid Authorization header path={}", path);
       return Mono.just(
           ResponseEntity.status(401)
               .body("Missing or invalid Authorization header".getBytes(StandardCharsets.UTF_8)));
@@ -80,17 +92,21 @@ public class GatewayController {
     return validateToken(token)
         .flatMap(validation -> {
           if (!Boolean.TRUE.equals(validation.valid())) {
+            log.warn("GatewayController.proxy rejected: invalid or expired token path={}", path);
             return Mono.just(
                 ResponseEntity.status(401)
                     .body("Invalid or expired token".getBytes(StandardCharsets.UTF_8)));
           }
 
+          log.debug("GatewayController.proxy token validated path={} userId={}", path, validation.userId());
           return forwardRequest(request, path, validation);
         })
-        .onErrorResume(ex ->
-            Mono.just(
-                ResponseEntity.status(401)
-                    .body("Token validation failed".getBytes(StandardCharsets.UTF_8))));
+        .onErrorResume(ex -> {
+          log.error("GatewayController.proxy token validation failed path={} error={}", path, ex.getMessage(), ex);
+          return Mono.just(
+              ResponseEntity.status(401)
+                  .body("Token validation failed".getBytes(StandardCharsets.UTF_8)));
+        });
   }
 
   private boolean isPublicEndpoint(String path, HttpMethod method) {
@@ -107,8 +123,11 @@ public class GatewayController {
     String base = baseUrlFor(path);
 
     if (base == null) {
+      log.warn("GatewayController.forwardRequest: no backend for path={}", path);
       return Mono.just(ResponseEntity.notFound().build());
     }
+
+    log.debug("GatewayController.forwardRequest forwarding path={} to base={}", path, base);
 
     URI targetUri =
         UriComponentsBuilder.fromUriString(base)
@@ -150,13 +169,17 @@ public class GatewayController {
                 .headers(outgoing -> outgoing.addAll(headers))
                 .bodyValue(body)
                 .exchangeToMono(this::forwardResponse))
-        .onErrorResume(ex ->
-            Mono.just(
-                ResponseEntity.status(502)
-                    .body(("Gateway error: " + ex.getMessage()).getBytes(StandardCharsets.UTF_8))));
+        .onErrorResume(ex -> {
+          log.error("GatewayController.forwardRequest backend error path={} base={} error={}",
+              path, base, ex.getMessage(), ex);
+          return Mono.just(
+              ResponseEntity.status(502)
+                  .body(("Gateway error: " + ex.getMessage()).getBytes(StandardCharsets.UTF_8)));
+        });
   }
 
   private Mono<TokenValidation> validateToken(String token) {
+    log.debug("GatewayController.validateToken calling user service");
     return webClient.post()
         .uri(services.user() + "/api/v1/auth/validate")
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -170,12 +193,15 @@ public class GatewayController {
                     result.role()));
           }
 
+          log.warn("GatewayController.validateToken user service returned status={}",
+              response.statusCode());
           return Mono.just(new TokenValidation(false, null, null, null));
         });
   }
 
   private Mono<ResponseEntity<byte[]>> forwardResponse(ClientResponse response) {
     HttpStatusCode statusCode = response.statusCode();
+    log.debug("GatewayController.forwardResponse downstream status={}", statusCode);
     HttpHeaders headers = new HttpHeaders();
 
     response.headers().asHttpHeaders().forEach(

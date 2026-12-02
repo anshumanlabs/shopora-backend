@@ -3,6 +3,8 @@ package com.shopora.catalog.product;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,6 +26,8 @@ import jakarta.validation.constraints.NotBlank;
 @RestController
 @RequestMapping("/api/products")
 public class CommentController {
+  private static final Logger log = LoggerFactory.getLogger(CommentController.class);
+
 
   private final ProductRepository productRepository;
   private final CommentRepository commentRepository;

@@ -2,6 +2,8 @@ package com.shopora.user.controller;
 
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,16 +27,22 @@ import jakarta.validation.Valid;
   "/api/users"
 })
 public class UserController {
+  private static final Logger log = LoggerFactory.getLogger(UserController.class);
+
 
   private final UserRepository userRepository;
 
   public UserController(UserRepository userRepository) {
     this.userRepository = userRepository;
+    log.info("UserController initialized");
   }
 
   @GetMapping("/profile")
   public UserResponse getProfile(Authentication authentication) {
+    String userId = authentication != null ? authentication.getName() : null;
+    log.info("UserController.getProfile called userId={}", userId);
     User user = findAuthenticatedUser(authentication);
+    log.info("UserController.getProfile completed userId={}", user.getId());
     return toResponse(user);
   }
 
@@ -44,11 +52,17 @@ public class UserController {
       Authentication authentication,
       @Valid @RequestBody UpdateProfileRequest request) {
 
+    String userId = authentication != null ? authentication.getName() : null;
+    log.info("UserController.updateProfile called userId={} email={} name={}",
+        userId, request.email(), request.name());
+
     User user = findAuthenticatedUser(authentication);
 
     userRepository.findByEmailIgnoreCase(request.email())
         .filter(existing -> !existing.getId().equals(user.getId()))
         .ifPresent(existing -> {
+          log.warn("UserController.updateProfile rejected: email already in use email={} userId={}",
+              request.email(), userId);
           throw new ResponseStatusException(
               HttpStatus.CONFLICT,
               "Email address is already in use");
@@ -57,11 +71,14 @@ public class UserController {
     user.setName(request.name().trim());
     user.setEmail(request.email().trim().toLowerCase());
 
-    return toResponse(userRepository.save(user));
+    User saved = userRepository.save(user);
+    log.info("UserController.updateProfile completed userId={} email={}", saved.getId(), saved.getEmail());
+    return toResponse(saved);
   }
 
   private User findAuthenticatedUser(Authentication authentication) {
     if (authentication == null || authentication.getName() == null) {
+      log.warn("UserController.findAuthenticatedUser rejected: missing authentication");
       throw new ResponseStatusException(
           HttpStatus.UNAUTHORIZED,
           "Authentication is required");
@@ -72,18 +89,24 @@ public class UserController {
     try {
       userId = UUID.fromString(authentication.getName());
     } catch (IllegalArgumentException exception) {
+      log.warn("UserController.findAuthenticatedUser rejected: invalid user id name={}",
+          authentication.getName());
       throw new ResponseStatusException(
           HttpStatus.UNAUTHORIZED,
           "Invalid authenticated user");
     }
 
     return userRepository.findById(userId)
-        .orElseThrow(() -> new ResponseStatusException(
-            HttpStatus.NOT_FOUND,
-            "User profile not found"));
+        .orElseThrow(() -> {
+          log.warn("UserController.findAuthenticatedUser rejected: user not found userId={}", userId);
+          return new ResponseStatusException(
+              HttpStatus.NOT_FOUND,
+              "User profile not found");
+        });
   }
 
   private UserResponse toResponse(User user) {
+    log.debug("UserController.toResponse converting userId={}", user.getId());
     return new UserResponse(
         user.getId().toString(),
         user.getName(),

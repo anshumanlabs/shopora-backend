@@ -2,6 +2,8 @@ package com.shopora.cardvalidation.api;
 
 import java.time.YearMonth;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,25 +19,37 @@ import jakarta.validation.constraints.Size;
 @RestController
 @RequestMapping("/api/cards")
 public class CardValidationController {
+  private static final Logger log = LoggerFactory.getLogger(CardValidationController.class);
+
 
   @PostMapping("/validate")
   public ValidationResponse validate(
       @Valid @RequestBody ValidationRequest request) {
 
+    log.info("CardValidationController.validate called cardNumber={} expiryMonth={} expiryYear={}",
+        maskCardNumber(request.cardNumber()), request.expiryMonth(), request.expiryYear());
+
     String digits = request.cardNumber().replaceAll("[^0-9]", "");
 
     if (!digits.matches("\\d{13,19}")) {
+      log.warn("CardValidationController.validate rejected: invalid card number length digitsLength={}",
+          digits.length());
       return invalidResponse("Card number must contain 13 to 19 digits.");
     }
 
     boolean numberValid = luhn(digits);
+    log.debug("CardValidationController.validate luhn check numberValid={}", numberValid);
 
     YearMonth expiry = YearMonth.of(request.expiryYear(), request.expiryMonth());
 
     boolean expiryValid = !expiry.isBefore(YearMonth.now());
+    log.debug("CardValidationController.validate expiry check expiryValid={}", expiryValid);
 
     String brand = brand(digits);
     boolean valid = numberValid && expiryValid;
+
+    log.info("CardValidationController.validate completed valid={} brand={} numberValid={} expiryValid={}",
+        valid, brand, numberValid, expiryValid);
 
     return new ValidationResponse(
         valid,
@@ -48,6 +62,7 @@ public class CardValidationController {
   }
 
   private ValidationResponse invalidResponse(String message) {
+    log.debug("CardValidationController.invalidResponse message={}", message);
     return new ValidationResponse(
         false,
         "UNKNOWN",
@@ -57,6 +72,7 @@ public class CardValidationController {
   }
 
   private boolean luhn(String number) {
+    log.debug("CardValidationController.luhn called numberLength={}", number == null ? -1 : number.length());
     if (number == null || !number.matches("\\d{13,19}")) {
       return false;
     }
@@ -79,10 +95,13 @@ public class CardValidationController {
       doubleDigit = !doubleDigit;
     }
 
-    return sum % 10 == 0;
+    boolean result = sum % 10 == 0;
+    log.debug("CardValidationController.luhn completed result={}", result);
+    return result;
   }
 
   private String brand(String number) {
+    log.debug("CardValidationController.brand called prefix={}", number == null ? "null" : number.substring(0, Math.min(4, number.length())));
     if (number.startsWith("4")) {
       return "VISA";
     }
@@ -111,6 +130,13 @@ public class CardValidationController {
 
     int prefix = Integer.parseInt(number.substring(0, 4));
     return prefix >= 2221 && prefix <= 2720;
+  }
+
+  private String maskCardNumber(String cardNumber) {
+    if (cardNumber == null || cardNumber.length() < 4) {
+      return "****";
+    }
+    return "****" + cardNumber.substring(cardNumber.length() - 4);
   }
 
   public record ValidationRequest(

@@ -1,10 +1,14 @@
 package com.shopora.order.model;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.persistence.Embeddable;
 import jakarta.validation.constraints.NotBlank;
 
 @Embeddable
 public class ShippingAddress {
+  private static final Logger log = LoggerFactory.getLogger(ShippingAddress.class);
+
   @NotBlank private String fullName;
   @NotBlank private String email;
   @NotBlank private String phone;

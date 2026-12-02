@@ -1,4 +1,6 @@
 package com.shopora.user.entity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -13,6 +15,8 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "user_addresses")
 public class Address {
+  private static final Logger log = LoggerFactory.getLogger(Address.class);
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.UUID)

@@ -1,4 +1,6 @@
 package com.shopora.payment.model;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -22,6 +24,8 @@ import jakarta.persistence.UniqueConstraint;
       @Index(name = "idx_payment_user", columnList = "user_id")
     })
 public class Payment {
+  private static final Logger log = LoggerFactory.getLogger(Payment.class);
+
 
   @Id
   private String id;

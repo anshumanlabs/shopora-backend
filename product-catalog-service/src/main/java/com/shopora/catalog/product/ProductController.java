@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,11 +31,14 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/products")
 public class ProductController {
+  private static final Logger log = LoggerFactory.getLogger(ProductController.class);
+
 
   private final ProductRepository repo;
 
   public ProductController(ProductRepository repo) {
     this.repo = repo;
+    log.info("ProductController initialized");
   }
 
   @GetMapping
@@ -46,6 +51,9 @@ public class ProductController {
       @RequestParam(required = false) BigDecimal minPrice,
       @RequestParam(required = false) BigDecimal maxPrice,
       @PageableDefault(page = 0, size = 6) Pageable pageable) {
+
+    log.debug("ProductController.list called q={} category={} sortBy={} order={} minRating={} minPrice={} maxPrice={} page={} size={}",
+        q, category, sortBy, order, minRating, minPrice, maxPrice, pageable.getPageNumber(), pageable.getPageSize());
 
     Specification<Product> spec =
         (root, query, cb) -> {
@@ -99,7 +107,10 @@ public class ProductController {
             Math.min(pageable.getPageSize(), 100),
             Sort.by(direction, safeSortField));
 
-    return repo.findAll(spec, pageableWithSort);
+    Page<Product> result = repo.findAll(spec, pageableWithSort);
+    log.info("ProductController.list completed totalElements={} page={} size={}",
+        result.getTotalElements(), pageable.getPageNumber(), pageable.getPageSize());
+    return result;
   }
 
   @PostMapping("/{id}/reserve")
@@ -107,21 +118,32 @@ public class ProductController {
   public Product reserveStock(
       @PathVariable Long id, @RequestParam int quantity) {
 
+    log.info("ProductController.reserveStock called productId={} quantity={}", id, quantity);
+
     Product product =
-        repo.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        repo.findById(id).orElseThrow(() -> {
+          log.warn("ProductController.reserveStock rejected: product not found productId={}", id);
+          return new ProductNotFoundException(id);
+        });
 
     if (!product.isActive()) {
+      log.warn("ProductController.reserveStock rejected: product unavailable productId={}", id);
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_CONTENT, "Product is unavailable");
     }
 
     if (product.getStockQuantity() < quantity) {
+      log.warn("ProductController.reserveStock rejected: insufficient stock productId={} requested={} available={}",
+          id, quantity, product.getStockQuantity());
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Insufficient stock for product: " + id);
     }
 
     product.setStockQuantity(product.getStockQuantity() - quantity);
-    return repo.save(product);
+    Product saved = repo.save(product);
+    log.info("ProductController.reserveStock completed productId={} quantity={} remainingStock={}",
+        id, quantity, saved.getStockQuantity());
+    return saved;
   }
 
   @PostMapping("/{id}/restore")
@@ -129,48 +151,78 @@ public class ProductController {
   public Product restoreStock(
       @PathVariable Long id, @RequestParam int quantity) {
 
+    log.info("ProductController.restoreStock called productId={} quantity={}", id, quantity);
+
     Product product =
-        repo.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        repo.findById(id).orElseThrow(() -> {
+          log.warn("ProductController.restoreStock rejected: product not found productId={}", id);
+          return new ProductNotFoundException(id);
+        });
 
     product.setStockQuantity(product.getStockQuantity() + quantity);
-    return repo.save(product);
+    Product saved = repo.save(product);
+    log.info("ProductController.restoreStock completed productId={} quantity={} remainingStock={}",
+        id, quantity, saved.getStockQuantity());
+    return saved;
   }
 
   @GetMapping("/lookup")
   public List<Product> lookupByIds(@RequestParam List<Long> ids) {
+    log.debug("ProductController.lookupByIds called ids={}", ids);
+
     if (ids == null || ids.isEmpty() || ids.size() > 100) {
+      log.warn("ProductController.lookupByIds rejected: invalid id count count={}",
+          ids == null ? 0 : ids.size());
       throw new org.springframework.web.server.ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "Provide between 1 and 100 product IDs");
     }
 
-    return repo.findByIdInAndActiveTrue(ids);
+    List<Product> products = repo.findByIdInAndActiveTrue(ids);
+    log.info("ProductController.lookupByIds completed requested={} found={}", ids.size(), products.size());
+    return products;
   }
 
   @GetMapping("/{id}")
   public Product get(@PathVariable Long id) {
+    log.debug("ProductController.get called productId={}", id);
+
     Product product =
-        repo.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        repo.findById(id).orElseThrow(() -> {
+          log.warn("ProductController.get rejected: product not found productId={}", id);
+          return new ProductNotFoundException(id);
+        });
 
     if (!product.isActive()) {
+      log.warn("ProductController.get rejected: product unavailable productId={}", id);
       throw new org.springframework.web.server.ResponseStatusException(
           HttpStatus.NOT_FOUND,
           "Product is unavailable");
     }
 
+    log.info("ProductController.get completed productId={} active={}", id, product.isActive());
     return product;
   }
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public Product create(@Valid @RequestBody Product product) {
-    return repo.save(product);
+    log.info("ProductController.create called sku={} name={} category={}",
+        product.getSku(), product.getName(), product.getCategory());
+    Product saved = repo.save(product);
+    log.info("ProductController.create completed productId={} sku={}", saved.getId(), saved.getSku());
+    return saved;
   }
 
   @PutMapping("/{id}")
   public Product update(@PathVariable Long id, @Valid @RequestBody Product input) {
+    log.info("ProductController.update called productId={}", id);
+
     Product product =
-        repo.findById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        repo.findById(id).orElseThrow(() -> {
+          log.warn("ProductController.update rejected: product not found productId={}", id);
+          return new ProductNotFoundException(id);
+        });
 
     product.setName(input.getName());
     product.setSku(input.getSku());
@@ -186,16 +238,22 @@ public class ProductController {
     product.setStockQuantity(input.getStockQuantity());
     product.setActive(input.isActive());
 
-    return repo.save(product);
+    Product saved = repo.save(product);
+    log.info("ProductController.update completed productId={}", id);
+    return saved;
   }
 
   @DeleteMapping("/{id}")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@PathVariable Long id) {
+    log.info("ProductController.delete called productId={}", id);
+
     if (!repo.existsById(id)) {
+      log.warn("ProductController.delete rejected: product not found productId={}", id);
       throw new ProductNotFoundException(id);
     }
 
     repo.deleteById(id);
+    log.info("ProductController.delete completed productId={}", id);
   }
 }

@@ -1,4 +1,6 @@
 package com.shopora.user.entity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +14,8 @@ import java.time.Instant;
 @Entity
 @Table(name = "password_reset_tokens")
 public class PasswordResetToken {
+  private static final Logger log = LoggerFactory.getLogger(PasswordResetToken.class);
+
 
   @Id
   @GeneratedValue(strategy = GenerationType.UUID)

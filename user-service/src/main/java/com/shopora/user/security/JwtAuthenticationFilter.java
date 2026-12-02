@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,6 +19,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+  private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+
 
   private final JwtService jwtService;
   private final UserRepository userRepository;
@@ -32,11 +36,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       throws ServletException, IOException {
 
     String header = request.getHeader("Authorization");
+    String path = request.getRequestURI();
 
     if (header != null && header.startsWith("Bearer ")) {
 
+      String token = header.substring(7);
+      log.debug("JwtAuthenticationFilter processing token for path={}", path);
+
       try {
-        String token = header.substring(7);
         String userId = jwtService.extractUserId(token);
 
         userRepository
@@ -44,6 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             .filter(user -> user.isEnabled())
             .ifPresent(
                 user -> {
+                  log.info("JwtAuthenticationFilter authenticated userId={} path={}", userId, path);
                   var authentication =
                       new UsernamePasswordAuthenticationToken(
                           user.getId().toString(),
@@ -54,8 +62,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 });
 
       } catch (JwtException | IllegalArgumentException ex) {
+        log.warn("JwtAuthenticationFilter token validation failed path={} error={}", path, ex.getMessage());
         SecurityContextHolder.clearContext();
       }
+    } else {
+      log.debug("JwtAuthenticationFilter no bearer token for path={}", path);
     }
 
     chain.doFilter(request, response);

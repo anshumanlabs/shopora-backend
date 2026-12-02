@@ -3,6 +3,8 @@ package com.shopora.gateway.config;
 import java.util.Arrays;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -15,6 +17,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 @Configuration
 @EnableConfigurationProperties(GatewayServiceProperties.class)
 public class GatewayConfig {
+  private static final Logger log = LoggerFactory.getLogger(GatewayConfig.class);
+
 
   @Bean
   public WebClient.Builder webClientBuilder() {

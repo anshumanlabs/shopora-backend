@@ -1,4 +1,6 @@
 package com.shopora.catalog.product;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
@@ -8,6 +10,8 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "products")
 public class Product {
+  private static final Logger log = LoggerFactory.getLogger(Product.class);
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;

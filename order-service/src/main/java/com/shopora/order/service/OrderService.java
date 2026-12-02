@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ import com.shopora.order.repository.OrderRepository;
 
 @Service
 public class OrderService {
+  private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
 
   private final OrderRepository orderRepository;
   private final ProductCatalogClient productCatalogClient;
@@ -34,6 +38,7 @@ public class OrderService {
 
     this.orderRepository = orderRepository;
     this.productCatalogClient = productCatalogClient;
+    log.info("OrderService initialized");
   }
 
   @Transactional
@@ -41,7 +46,11 @@ public class OrderService {
       String authenticatedUserId,
       CreateOrderRequest request) {
 
+    log.debug("createOrder called for user={} itemsCount={}", authenticatedUserId,
+        request.items() == null ? 0 : request.items().size());
+
     if (authenticatedUserId == null || authenticatedUserId.isBlank()) {
+      log.warn("createOrder rejected: missing authentication for user={}", authenticatedUserId);
       throw new ResponseStatusException(
           HttpStatus.UNAUTHORIZED,
           "Authentication is required");
@@ -63,12 +72,16 @@ public class OrderService {
       ProductPricingResponse product = fetchProduct(requestedItem.productId());
 
       if (product == null || !product.active()) {
+        log.warn("createOrder rejected: product unavailable productId={} user={}",
+            requestedItem.productId(), authenticatedUserId);
         throw new ResponseStatusException(
             HttpStatus.UNPROCESSABLE_CONTENT,
             "Product is unavailable: " + requestedItem.productId());
       }
 
       if (product.stock() < requestedItem.quantity()) {
+        log.warn("createOrder rejected: insufficient stock productId={} requested={} available={} user={}",
+            requestedItem.productId(), requestedItem.quantity(), product.stock(), authenticatedUserId);
         throw new ResponseStatusException(
             HttpStatus.CONFLICT,
             "Insufficient stock for product: " + requestedItem.productId());
@@ -102,6 +115,9 @@ public class OrderService {
         subtotal.subtract(discount).add(shipping)
             .setScale(2, RoundingMode.HALF_UP);
 
+    log.debug("createOrder pricing calculated user={} subtotal={} discount={} shipping={} total={}",
+        authenticatedUserId, subtotal, discount, shipping, total);
+
     Order order = new Order(
         authenticatedUserId,
         subtotal,
@@ -115,14 +131,21 @@ public class OrderService {
     for (CreateOrderRequest.CreateOrderItem requestedItem : request.items()) {
       try {
         productCatalogClient.reserveStock(Long.valueOf(requestedItem.productId()), requestedItem.quantity());
+        log.debug("createOrder stock reserved productId={} quantity={} user={}",
+            requestedItem.productId(), requestedItem.quantity(), authenticatedUserId);
       } catch (Exception exception) {
+        log.error("createOrder stock reservation failed productId={} quantity={} user={} error={}",
+            requestedItem.productId(), requestedItem.quantity(), authenticatedUserId, exception.getMessage(), exception);
         throw new ResponseStatusException(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Product catalog is unavailable to reserve stock");
       }
     }
 
-    return toResponse(orderRepository.save(order));
+    Order saved = orderRepository.save(order);
+    log.info("Order created orderId={} user={} total={} status={}",
+        saved.getId(), authenticatedUserId, saved.getTotal(), saved.getOrderStatus());
+    return toResponse(saved);
   }
 
   @Transactional(readOnly = true)
@@ -130,20 +153,32 @@ public class OrderService {
       String authenticatedUserId,
       String orderId) {
 
+    log.debug("getOrder called orderId={} user={}", orderId, authenticatedUserId);
+
     Order order = orderRepository.findOwnedOrder(
             orderId,
             authenticatedUserId)
-        .orElseThrow(() -> new OrderNotFoundException(orderId));
+        .orElseThrow(() -> {
+          log.warn("getOrder not found orderId={} user={}", orderId, authenticatedUserId);
+          return new OrderNotFoundException(orderId);
+        });
 
+    log.info("getOrder retrieved orderId={} user={} status={}", orderId, authenticatedUserId,
+        order.getOrderStatus());
     return toResponse(order);
   }
 
   @Transactional(readOnly = true)
   public List<OrderResponse> getOrdersByUser(String authenticatedUserId) {
-    return orderRepository.findAllByUserIdFetchItems(authenticatedUserId)
+    log.debug("getOrdersByUser called user={}", authenticatedUserId);
+
+    List<OrderResponse> orders = orderRepository.findAllByUserIdFetchItems(authenticatedUserId)
         .stream()
         .map(this::toResponse)
         .toList();
+
+    log.info("getOrdersByUser retrieved user={} orderCount={}", authenticatedUserId, orders.size());
+    return orders;
   }
 
   @Transactional
@@ -151,27 +186,44 @@ public class OrderService {
       String orderId,
       String paymentStatus) {
 
-    Order order = orderRepository.findByIdFetchItems(orderId)
-        .orElseThrow(() -> new OrderNotFoundException(orderId));
+    log.debug("applyPaymentResult called orderId={} paymentStatus={}", orderId, paymentStatus);
 
+    Order order = orderRepository.findByIdFetchItems(orderId)
+        .orElseThrow(() -> {
+          log.warn("applyPaymentResult not found orderId={}", orderId);
+          return new OrderNotFoundException(orderId);
+        });
+
+    String previousStatus = order.getPaymentStatus();
     order.applyPaymentResult(paymentStatus);
 
-    return toResponse(orderRepository.save(order));
+    Order saved = orderRepository.save(order);
+    log.info("Payment applied orderId={} previousStatus={} newStatus={}",
+        orderId, previousStatus, paymentStatus);
+    return toResponse(saved);
   }
 
   @Transactional
   public void cancelOrder(String userId, String orderId) {
 
+    log.debug("cancelOrder called orderId={} userId={}", orderId, userId);
+
     Order order = orderRepository.findOwnedOrder(orderId, userId)
-        .orElseThrow(() -> new OrderNotFoundException(orderId));
+        .orElseThrow(() -> {
+          log.warn("cancelOrder not found orderId={} userId={}", orderId, userId);
+          return new OrderNotFoundException(orderId);
+        });
 
     if (!order.getOrderStatus().equals("PENDING_PAYMENT")
         && !order.getOrderStatus().equals("PROCESSING")) {
+      log.warn("cancelOrder rejected: order not cancellable orderId={} status={} userId={}",
+          orderId, order.getOrderStatus(), userId);
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Order cannot be cancelled at this stage");
     }
 
     if ("FAILED".equals(order.getPaymentStatus())) {
+      log.warn("cancelOrder rejected: payment failed orderId={} userId={}", orderId, userId);
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Order with failed payment cannot be cancelled");
     }
@@ -180,7 +232,11 @@ public class OrderService {
     for (OrderItem item : order.getItems()) {
       try {
         productCatalogClient.restoreStock(Long.valueOf(item.getProductId()), item.getQuantity());
+        log.debug("cancelOrder stock restored productId={} quantity={} orderId={}",
+            item.getProductId(), item.getQuantity(), orderId);
       } catch (Exception exception) {
+        log.error("cancelOrder stock restore failed productId={} quantity={} orderId={} error={}",
+            item.getProductId(), item.getQuantity(), orderId, exception.getMessage(), exception);
         throw new ResponseStatusException(
             HttpStatus.SERVICE_UNAVAILABLE,
             "Product catalog is unavailable to restore stock");
@@ -189,16 +245,29 @@ public class OrderService {
 
     order.cancel();
     orderRepository.save(order);
+    log.info("Order cancelled orderId={} userId={}", orderId, userId);
   }
 
   private ProductPricingResponse fetchProduct(String productId) {
+    log.debug("fetchProduct called productId={}", productId);
+
     try {
-      return productCatalogClient.getProduct(productId);
+      ProductPricingResponse product = productCatalogClient.getProduct(productId);
+      if (product == null) {
+        log.warn("fetchProduct returned null productId={}", productId);
+      } else {
+        log.debug("fetchProduct found productId={} active={} stock={}", productId,
+            product.active(), product.stock());
+      }
+      return product;
     } catch (HttpClientErrorException.NotFound exception) {
+      log.warn("fetchProduct not found productId={}", productId);
       throw new ResponseStatusException(
           HttpStatus.UNPROCESSABLE_CONTENT,
           "Unknown product: " + productId);
     } catch (RestClientException exception) {
+      log.error("fetchProduct catalog unavailable productId={} error={}", productId,
+          exception.getMessage(), exception);
       throw new ResponseStatusException(
           HttpStatus.SERVICE_UNAVAILABLE,
           "Product catalog is unavailable");
@@ -206,6 +275,7 @@ public class OrderService {
   }
 
   private OrderResponse toResponse(Order order) {
+    log.debug("toResponse converting orderId={}", order.getId());
     List<OrderItemResponse> itemResponses = order.getItems()
         .stream()
         .map(item -> new OrderItemResponse(
