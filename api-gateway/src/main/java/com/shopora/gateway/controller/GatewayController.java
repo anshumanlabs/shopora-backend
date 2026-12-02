@@ -21,6 +21,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import com.shopora.gateway.config.GatewayServiceProperties;
+import com.shopora.gateway.trace.TraceContext;
 
 import reactor.core.publisher.Mono;
 
@@ -59,29 +60,46 @@ public class GatewayController {
     String path = request.getURI().getPath();
     String method = request.getMethod() != null ? request.getMethod().name() : "UNKNOWN";
 
-    log.info("GatewayController.proxy called method={} path={}", method, path);
+    // Set up trace context from incoming headers or generate new
+    String incomingTraceparent = request.getHeaders().getFirst(TraceContext.traceparentHeader());
+    String incomingTracestate = request.getHeaders().getFirst(TraceContext.tracestateHeader());
+    String incomingCorrelationId = request.getHeaders().getFirst(TraceContext.correlationIdHeader());
 
+    String traceparent = incomingTraceparent != null ? incomingTraceparent : TraceContext.rootTraceparent();
+    String tracestate = incomingTracestate != null ? incomingTracestate : "";
+    String correlationId = incomingCorrelationId != null ? incomingCorrelationId : TraceContext.extractTraceId(traceparent);
+
+    TraceContext.beginWithService(traceparent, tracestate, correlationId, "api-gateway");
+
+    log.info("GatewayController called method={} path={}", method, path);
+
+    return processRequest(request, path, method, traceparent, tracestate, correlationId)
+        .doFinally(signalType -> TraceContext.end());
+  }
+
+  private Mono<ResponseEntity<byte[]>> processRequest(ServerHttpRequest request, String path, String method,
+                                                      String traceparent, String tracestate, String correlationId) {
     if (request.getMethod() == HttpMethod.OPTIONS) {
-      log.debug("GatewayController.proxy handling OPTIONS preflight path={}", path);
-      return forwardRequest(request, path, null);
+      log.debug("GatewayController handling OPTIONS preflight path={}", path);
+      return forwardRequest(request, path, null, traceparent, tracestate, correlationId);
     }
 
     if (path.startsWith("/api/v1/auth/register")
         || path.startsWith("/api/v1/auth/login")
         || path.startsWith("/api/v1/auth/validate")) {
-      log.debug("GatewayController.proxy public auth endpoint path={}", path);
-      return forwardRequest(request, path, null);
+      log.debug("GatewayController public auth endpoint path={}", path);
+      return forwardRequest(request, path, null, traceparent, tracestate, correlationId);
     }
 
     if (isPublicEndpoint(path, request.getMethod())) {
-      log.debug("GatewayController.proxy public product endpoint path={}", path);
-      return forwardRequest(request, path, null);
+      log.debug("GatewayController public product endpoint path={}", path);
+      return forwardRequest(request, path, null, traceparent, tracestate, correlationId);
     }
 
     String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
     if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-      log.warn("GatewayController.proxy rejected: missing or invalid Authorization header path={}", path);
+      log.warn("GatewayController rejected: missing or invalid Authorization header path={}", path);
       return Mono.just(
           ResponseEntity.status(401)
               .body("Missing or invalid Authorization header".getBytes(StandardCharsets.UTF_8)));
@@ -89,20 +107,20 @@ public class GatewayController {
 
     String token = authHeader.substring(7);
 
-    return validateToken(token)
+    return validateToken(token, traceparent, tracestate, correlationId)
         .flatMap(validation -> {
           if (!Boolean.TRUE.equals(validation.valid())) {
-            log.warn("GatewayController.proxy rejected: invalid or expired token path={}", path);
+            log.warn("GatewayController rejected: invalid or expired token path={}", path);
             return Mono.just(
                 ResponseEntity.status(401)
                     .body("Invalid or expired token".getBytes(StandardCharsets.UTF_8)));
           }
 
-          log.debug("GatewayController.proxy token validated path={} userId={}", path, validation.userId());
-          return forwardRequest(request, path, validation);
+          log.debug("GatewayController token validated path={} userId={}", path, validation.userId());
+          return forwardRequest(request, path, validation, traceparent, tracestate, correlationId);
         })
         .onErrorResume(ex -> {
-          log.error("GatewayController.proxy token validation failed path={} error={}", path, ex.getMessage(), ex);
+          log.error("GatewayController token validation failed path={} error={}", path, ex.getMessage(), ex);
           return Mono.just(
               ResponseEntity.status(401)
                   .body("Token validation failed".getBytes(StandardCharsets.UTF_8)));
@@ -118,7 +136,10 @@ public class GatewayController {
   private Mono<ResponseEntity<byte[]>> forwardRequest(
       ServerHttpRequest request,
       String path,
-      TokenValidation validation) {
+      TokenValidation validation,
+      String traceparent,
+      String tracestate,
+      String correlationId) {
 
     String base = baseUrlFor(path);
 
@@ -147,6 +168,18 @@ public class GatewayController {
 
       values.forEach(value -> headers.add(name, value));
     });
+
+    // Always forward the original Authorization header so downstream services
+    // can authenticate the request independently.
+    String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+    if (authHeader != null) {
+      headers.set(HttpHeaders.AUTHORIZATION, authHeader);
+    }
+
+    // Forward trace context headers
+    headers.set(TraceContext.traceparentHeader(), traceparent);
+    headers.set(TraceContext.tracestateHeader(), tracestate);
+    headers.set(TraceContext.correlationIdHeader(), correlationId);
 
     // Identity headers are created only from a validated token.
     if (validation != null) {
@@ -178,11 +211,14 @@ public class GatewayController {
         });
   }
 
-  private Mono<TokenValidation> validateToken(String token) {
-    log.debug("GatewayController.validateToken calling user service");
+  private Mono<TokenValidation> validateToken(String token, String traceparent, String tracestate, String correlationId) {
+    log.debug("GatewayController.validateToken calling user service traceparent={}", traceparent);
     return webClient.post()
         .uri(services.user() + "/api/v1/auth/validate")
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+        .header(TraceContext.traceparentHeader(), traceparent)
+        .header(TraceContext.tracestateHeader(), tracestate)
+        .header(TraceContext.correlationIdHeader(), correlationId)
         .exchangeToMono(response -> {
           if (response.statusCode().is2xxSuccessful()) {
             return response.bodyToMono(AuthValidationResponse.class)

@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfigurationSource;
 
 import com.shopora.user.security.JwtAuthenticationFilter;
+import com.shopora.user.trace.TraceContextFilter;
 
 import jakarta.servlet.DispatcherType;
 
@@ -59,7 +60,8 @@ public class SecurityConfig {
             headers.frameOptions(frameOptions -> frameOptions.sameOrigin()))
         .addFilterBefore(
             jwtAuthenticationFilter,
-            UsernamePasswordAuthenticationFilter.class);
+            UsernamePasswordAuthenticationFilter.class)
+        .addFilterBefore(new TraceContextFilter(), JwtAuthenticationFilter.class);
 
     return http.build();
   }

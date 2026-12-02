@@ -20,7 +20,7 @@ public class CorsConfig {
     CorsConfiguration configuration = new CorsConfiguration();
 
     // Allow requests from any origin
-    configuration.setAllowedOriginPatterns(List.of("*"));
+    configuration.setAllowedOrigins(List.of("http://localhost:5173"));
 
     // Allow all HTTP methods
     configuration.setAllowedMethods(List.of("*"));

@@ -8,8 +8,8 @@ import jakarta.validation.constraints.Size;
 public record ResetPasswordRequest(
     @NotBlank @Email(message = "Enter a valid email") String email,
     @NotBlank
-    @Size(min = 8, max = 72, message = "Password must be 8-72 characters")
+    @Size(min = 8, max = 12, message = "Password must be 8-12 characters")
     @Pattern(
-        regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,72}$",
+        regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,12}$",
         message = "Password must contain at least one uppercase letter, one lowercase letter, and one number")
     String newPassword) {}

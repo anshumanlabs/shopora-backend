@@ -2,6 +2,7 @@ package com.shopora.user;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -11,6 +12,7 @@ public class UserServiceApplication {
 
 
   static void main(String[] args) {
+    MDC.put("serviceName", "user-service");
     log.info("Starting User Service");
     SpringApplication.run(UserServiceApplication.class, args);
     log.info("User Service started");

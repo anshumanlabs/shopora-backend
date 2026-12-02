@@ -42,7 +42,7 @@ public class ProductController {
   }
 
   @GetMapping
-  public Page<Product> list(
+  public PageResponse<Product> list(
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String category,
       @RequestParam(required = false) String sortBy,
@@ -107,10 +107,19 @@ public class ProductController {
             Math.min(pageable.getPageSize(), 100),
             Sort.by(direction, safeSortField));
 
-    Page<Product> result = repo.findAll(spec, pageableWithSort);
+    Page<Product> page = repo.findAll(spec, pageableWithSort);
     log.info("ProductController.list completed totalElements={} page={} size={}",
-        result.getTotalElements(), pageable.getPageNumber(), pageable.getPageSize());
-    return result;
+        page.getTotalElements(), pageable.getPageNumber(), pageable.getPageSize());
+
+    return new PageResponse<>(
+        page.getContent(),
+        (int) page.getTotalElements(),
+        page.getTotalPages(),
+        page.getNumber(),
+        page.getSize(),
+        page.isFirst(),
+        page.isLast(),
+        page.isEmpty());
   }
 
   @PostMapping("/{id}/reserve")
