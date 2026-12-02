@@ -86,7 +86,9 @@ public class GatewayController {
 
     if (path.startsWith("/api/v1/auth/register")
         || path.startsWith("/api/v1/auth/login")
-        || path.startsWith("/api/v1/auth/validate")) {
+        || path.startsWith("/api/v1/auth/validate")
+        || path.startsWith("/api/v1/auth/forgot-password")
+        || path.startsWith("/api/v1/auth/reset-password")) {
       log.debug("GatewayController public auth endpoint path={}", path);
       return forwardRequest(request, path, null, traceparent, tracestate, correlationId);
     }
