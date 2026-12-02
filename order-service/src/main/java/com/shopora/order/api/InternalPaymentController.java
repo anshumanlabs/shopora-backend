@@ -1,5 +1,6 @@
 package com.shopora.order.api;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
@@ -15,11 +16,12 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.shopora.order.dto.OrderResponse;
+import com.shopora.order.model.Order;
 import com.shopora.order.repository.OrderRepository;
 import com.shopora.order.service.PaymentNotificationService;
 
 @RestController
-@RequestMapping("/internal/payments")
+@RequestMapping("/internal")
 public class InternalPaymentController {
 
   private final PaymentNotificationService notificationService;
@@ -36,7 +38,27 @@ public class InternalPaymentController {
     this.internalSecret = internalSecret;
   }
 
-  @PostMapping("/{orderId}/result")
+  @GetMapping("/orders/{orderId}/payment-details")
+  public PaymentOrderDetails getPaymentDetails(
+      @PathVariable String orderId,
+      @RequestHeader("X-Internal-Secret") String suppliedSecret,
+      @RequestParam String userId) {
+
+    if (!constantTimeEquals(internalSecret, suppliedSecret)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal credential");
+    }
+
+    Order order = orderRepository.findById(orderId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+
+    if (!order.getUserId().equals(userId)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Order does not belong to user");
+    }
+
+    return new PaymentOrderDetails(order.getId(), order.getTotal());
+  }
+
+  @PostMapping("/payments/{orderId}/result")
   public OrderResponse paymentResult(
       @PathVariable String orderId,
       @RequestHeader("X-Internal-Secret") String suppliedSecret,
@@ -49,7 +71,7 @@ public class InternalPaymentController {
     return notificationService.handlePaymentResult(orderId, status);
   }
 
-  @GetMapping("/orders/purchased")
+  @GetMapping("/payments/orders/purchased")
   public boolean isPurchased(
       @RequestHeader("X-Internal-Secret") String suppliedSecret,
       @RequestParam String userId,
@@ -71,4 +93,6 @@ public class InternalPaymentController {
         expected.getBytes(StandardCharsets.UTF_8),
         supplied.getBytes(StandardCharsets.UTF_8));
   }
+
+  public record PaymentOrderDetails(String orderId, BigDecimal amount) {}
 }

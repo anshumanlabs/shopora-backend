@@ -31,7 +31,7 @@ public class GatewayConfig {
         .toList();
 
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOrigins(origins);
+    configuration.setAllowedOriginPatterns(origins);
     configuration.setAllowedMethods(
         List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(

@@ -25,6 +25,7 @@ public class ProductDataLoader implements CommandLineRunner {
     }
 
     List<Seller> sellers = seedSellers();
+    sellerRepository.saveAll(sellers);
 
     List<Product> products = seedProducts(sellers);
     productRepository.saveAll(products);
