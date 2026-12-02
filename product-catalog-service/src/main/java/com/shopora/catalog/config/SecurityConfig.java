@@ -26,7 +26,9 @@ public class SecurityConfig {
         .csrf(csrf -> csrf.disable())
         .sessionManagement(session ->
             session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+        .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        .headers(headers ->
+            headers.frameOptions(frameOptions -> frameOptions.sameOrigin()));
 
     return http.build();
   }
