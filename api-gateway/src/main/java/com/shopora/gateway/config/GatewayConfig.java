@@ -27,7 +27,7 @@ public class GatewayConfig {
       @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins) {
 
     List<String> origins = Arrays.stream(allowedOrigins.split(","))
-        .map(String::trim)
+        .map(value -> value.trim())
         .filter(value -> !value.isBlank())
         .toList();
 

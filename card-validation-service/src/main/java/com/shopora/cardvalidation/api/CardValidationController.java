@@ -102,6 +102,10 @@ public class CardValidationController {
 
   private String brand(String number) {
     log.debug("CardValidationController.brand called prefix={}", number == null ? "null" : number.substring(0, Math.min(4, number.length())));
+    if (number == null) {
+      return "UNKNOWN";
+    }
+    
     if (number.startsWith("4")) {
       return "VISA";
     }
