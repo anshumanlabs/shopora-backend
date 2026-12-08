@@ -1,7 +1,6 @@
 package com.shopora.cardvalidation.trace;
 
 import org.slf4j.MDC;
-import java.util.UUID;
 
 public final class TraceContext {
 

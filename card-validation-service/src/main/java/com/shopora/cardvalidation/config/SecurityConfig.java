@@ -1,7 +1,5 @@
 package com.shopora.cardvalidation.config;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -15,7 +13,6 @@ import com.shopora.cardvalidation.trace.TraceContextFilter;
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-  private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
 
   private final CorsConfigurationSource corsConfigurationSource;

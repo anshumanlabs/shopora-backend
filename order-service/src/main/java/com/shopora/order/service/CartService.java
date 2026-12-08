@@ -21,7 +21,7 @@ public class CartService {
     BigDecimal total =
         items.stream()
             .map(i -> i.price().multiply(BigDecimal.valueOf(i.quantity())))
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            .reduce(BigDecimal.ZERO, (a, b) -> a.add(b));
     log.debug("getCart returning userId={} itemCount={} total={}", userId, items.size(), total);
     return new CartResponse(userId, items, total);
   }

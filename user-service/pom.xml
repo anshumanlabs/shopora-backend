@@ -11,7 +11,7 @@
 	<groupId>com.shopora</groupId>
 	<artifactId>user-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name/>
+	<name>user-service</name>
 	<description>Shopora Authentication and User Management Service</description>
 		<properties>
 		<java.version>25</java.version>
