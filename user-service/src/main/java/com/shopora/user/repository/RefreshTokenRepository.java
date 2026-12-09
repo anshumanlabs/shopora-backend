@@ -1,6 +1,7 @@
 package com.shopora.user.repository;
 
 import com.shopora.user.entity.RefreshToken;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,9 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface RefreshTokenRepository extends JpaRepository<RefreshToken, String> {
 
-  Optional<RefreshToken> findByToken(String token);
+  List<RefreshToken> findByStatusAndExpiryDateAfter(
+      RefreshToken.RevokedStatus status, Instant expiryDate);
 
-  List<RefreshToken> findByUserIdAndStatus(String userId, RefreshToken.RevokedStatus status);
+  List<RefreshToken> findByUserIdAndStatusAndExpiryDateAfter(
+      String userId, RefreshToken.RevokedStatus status, Instant expiryDate);
 
   @Modifying
   @Transactional
@@ -24,4 +27,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
   @Transactional
   @Query("delete from RefreshToken r where r.expiryDate < :expiryDate")
   void deleteExpiredBefore(@Param("expiryDate") java.time.Instant expiryDate);
+
+  @Modifying
+  @Transactional
+  @Query("delete from RefreshToken r where r.userId = :userId and r.status = com.shopora.user.entity.RefreshToken.RevokedStatus.REVOKED")
+  int deleteRevokedByUserId(@Param("userId") String userId);
 }
