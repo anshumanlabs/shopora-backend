@@ -3,6 +3,8 @@ package com.shopora.user.security;
 import com.shopora.user.entity.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+
+import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
 import javax.crypto.SecretKey;
@@ -70,15 +72,32 @@ public class JwtService {
 
   public String extractRole(String token) {
 
-    log.debug("JwtService.extractRole called");
+    log.debug("AuthService.extractRole called");
     String role = Jwts.parser()
         .verifyWith(key)
         .build()
         .parseSignedClaims(token)
         .getPayload()
         .get("role", String.class);
-    log.debug("JwtService.extractRole completed role={}", role);
+    log.debug("AuthService.extractRole completed role={}", role);
     return role;
+  }
+
+  public String extractJti(String token) {
+
+    log.debug("JwtService.extractJti called");
+    String jti = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getId();
+    log.debug("JwtService.extractJti completed jti={}", jti);
+    return jti;
+  }
+
+  public Instant extractExpiration(String token) {
+
+    log.debug("JwtService.extractExpiration called");
+    Instant exp = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
+        .getPayload().getExpiration().toInstant();
+    log.debug("JwtService.extractExpiration completed exp={}", exp);
+    return exp;
   }
 
   public boolean isTokenValid(String token) {

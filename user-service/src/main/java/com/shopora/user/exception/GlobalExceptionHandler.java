@@ -1,5 +1,6 @@
 package com.shopora.user.exception;
 
+
 import java.time.Instant;
 import java.util.Map;
 
@@ -10,6 +11,16 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+  @ExceptionHandler(InvalidRefreshTokenException.class)
+  public ResponseEntity<?> handleInvalidRefreshToken(InvalidRefreshTokenException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+        .body(
+            Map.of(
+                "timestamp", Instant.now(),
+                "status", 401,
+                "message", ex.getMessage()));
+  }
 
   @ExceptionHandler(IllegalArgumentException.class)
   public ResponseEntity<?> handleBadRequest(IllegalArgumentException ex) {

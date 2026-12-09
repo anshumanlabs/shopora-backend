@@ -1,6 +1,7 @@
 package com.shopora.user.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -16,8 +17,11 @@ import com.shopora.user.dto.RegisterRequest;
 import com.shopora.user.dto.TokenValidationResponse;
 import com.shopora.user.entity.RefreshToken;
 import com.shopora.user.entity.Role;
+import com.shopora.user.entity.TokenBlacklist;
 import com.shopora.user.entity.User;
+import com.shopora.user.exception.InvalidRefreshTokenException;
 import com.shopora.user.repository.RefreshTokenRepository;
+import com.shopora.user.repository.TokenBlacklistRepository;
 import com.shopora.user.repository.UserRepository;
 import com.shopora.user.security.JwtService;
 
@@ -26,22 +30,27 @@ import com.shopora.user.security.JwtService;
 public class AuthService {
   private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
+  private static final int MAX_ACTIVE_REFRESH_TOKENS_PER_USER = 5;
+
 
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final JwtService jwtService;
   private final RefreshTokenRepository refreshTokenRepository;
+  private final TokenBlacklistRepository tokenBlacklistRepository;
 
   public AuthService(
       UserRepository userRepository,
       PasswordEncoder passwordEncoder,
       JwtService jwtService,
-      RefreshTokenRepository refreshTokenRepository) {
+      RefreshTokenRepository refreshTokenRepository,
+      TokenBlacklistRepository tokenBlacklistRepository) {
 
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jwtService = jwtService;
     this.refreshTokenRepository = refreshTokenRepository;
+    this.tokenBlacklistRepository = tokenBlacklistRepository;
     log.info("AuthService initialized");
   }
 
@@ -65,7 +74,7 @@ public class AuthService {
     userRepository.save(user);
     log.info("AuthService.register completed userId={} email={}", user.getId(), email);
 
-    return createAuthResponse(user);
+    return createAuthResponse(user, false);
   }
 
   public AuthResponse login(LoginRequest request) {
@@ -87,7 +96,7 @@ public class AuthService {
     }
 
     log.info("AuthService.login completed userId={} email={}", user.getId(), email);
-    return createAuthResponse(user);
+    return createAuthResponse(user, request.rememberMe());
   }
 
   public TokenValidationResponse validateToken(String token) {
@@ -113,39 +122,55 @@ public class AuthService {
 
     log.info("AuthService.refreshToken called");
 
-    RefreshToken stored =
-        refreshTokenRepository
-            .findByToken(refreshToken)
-            .orElseThrow(() -> {
-              log.warn("AuthService.refreshToken rejected: invalid refresh token");
-              return new IllegalArgumentException("Invalid refresh token");
-            });
+    List<RefreshToken> activeTokens =
+        refreshTokenRepository.findByStatusAndExpiryDateAfter(
+            RefreshToken.RevokedStatus.ACTIVE, Instant.now());
+
+    RefreshToken stored = null;
+    for (RefreshToken candidate : activeTokens) {
+      if (passwordEncoder.matches(refreshToken, candidate.getTokenHash())) {
+        stored = candidate;
+        break;
+      }
+    }
+
+    if (stored == null) {
+      log.warn("AuthService.refreshToken rejected: invalid refresh token");
+      throw new InvalidRefreshTokenException("Invalid refresh token");
+    }
 
     if (stored.getStatus() == RefreshToken.RevokedStatus.REVOKED) {
-      log.warn("AuthService.refreshToken rejected: token revoked userId={}", stored.getUserId());
-      throw new IllegalArgumentException("Refresh token has been revoked");
+      log.warn("AuthService.refreshToken rejected: reused revoked token userId={}", stored.getUserId());
+      refreshTokenRepository.revokeAllByUserId(stored.getUserId());
+      throw new InvalidRefreshTokenException("Refresh token has been revoked");
     }
 
     if (stored.getExpiryDate().isBefore(Instant.now())) {
       log.warn("AuthService.refreshToken rejected: token expired userId={}", stored.getUserId());
-      throw new IllegalArgumentException("Refresh token has expired");
+      throw new InvalidRefreshTokenException("Refresh token has expired");
     }
 
+    String userId = stored.getUserId();
     User user =
         userRepository
-            .findById(java.util.UUID.fromString(stored.getUserId()))
+            .findById(java.util.UUID.fromString(userId))
             .orElseThrow(() -> {
-              log.warn("AuthService.refreshToken rejected: user not found userId={}",
-                  stored.getUserId());
-              return new IllegalArgumentException("User not found");
+              log.warn("AuthService.refreshToken rejected: user not found userId={}", userId);
+              return new InvalidRefreshTokenException("User not found");
             });
+
+    if (!user.isEnabled()) {
+      log.warn("AuthService.refreshToken rejected: user disabled userId={}", user.getId());
+      refreshTokenRepository.revokeAllByUserId(user.getId().toString());
+      throw new InvalidRefreshTokenException("User account is disabled");
+    }
 
     // Rotate: revoke old, issue new
     stored.setStatus(RefreshToken.RevokedStatus.REVOKED);
     refreshTokenRepository.save(stored);
     log.info("AuthService.refreshToken completed userId={} tokenRotated=true", user.getId());
 
-    return createAuthResponseWithRefresh(user);
+    return createAuthResponseWithRefresh(user, stored.isRememberMe());
   }
 
   public void logout(String authorization) {
@@ -157,8 +182,13 @@ public class AuthService {
 
     if (jwt != null && jwtService.isTokenValid(jwt)) {
       String userId = jwtService.extractUserId(jwt);
+      String jti = jwtService.extractJti(jwt);
+      TokenBlacklist blacklistEntry = new TokenBlacklist();
+      blacklistEntry.setJti(jti);
+      blacklistEntry.setExpiryDate(jwtService.extractExpiration(jwt));
+      tokenBlacklistRepository.save(blacklistEntry);
       refreshTokenRepository.revokeAllByUserId(userId);
-      log.info("AuthService.logout completed userId={}", userId);
+      log.info("AuthService.logout completed userId={} jtiBlacklisted={}", userId, jti);
     } else {
       log.warn("AuthService.logout rejected: invalid or missing token");
     }
@@ -182,39 +212,67 @@ public class AuthService {
     log.info("AuthService.resetPassword completed userId={} email={}", user.getId(), normalizedEmail);
   }
 
-  private AuthResponse createAuthResponse(User user) {
+  private AuthResponse createAuthResponse(User user, boolean rememberMe) {
 
     String accessToken = jwtService.generateAccessToken(user);
 
-    String refreshToken = createAndSaveRefreshToken(user);
+    String refreshToken = createAndSaveRefreshToken(user, rememberMe);
+
+    long refreshTtlSeconds = rememberMe ? 7L * 24 * 60 * 60 : 24L * 60 * 60;
 
     log.debug("AuthService.createAuthResponse userId={}", user.getId());
     return AuthResponse.from(
-        accessToken, refreshToken, jwtService.getAccessExpiration() / 1000, user);
+        accessToken, refreshToken, jwtService.getAccessExpiration() / 1000, refreshTtlSeconds, user);
   }
 
-  private RefreshTokenResponse createAuthResponseWithRefresh(User user) {
+  private RefreshTokenResponse createAuthResponseWithRefresh(User user, boolean rememberMe) {
 
     String accessToken = jwtService.generateAccessToken(user);
 
-    String refreshToken = createAndSaveRefreshToken(user);
+    String refreshToken = createAndSaveRefreshToken(user, rememberMe);
+
+    long refreshTtlSeconds = rememberMe ? 7L * 24 * 60 * 60 : 24L * 60 * 60;
 
     log.debug("AuthService.createAuthResponseWithRefresh userId={}", user.getId());
     return new RefreshTokenResponse(
-        accessToken, refreshToken, "Bearer", jwtService.getAccessExpiration() / 1000);
+        accessToken,
+        refreshToken,
+        "Bearer",
+        jwtService.getAccessExpiration() / 1000,
+        refreshTtlSeconds);
   }
 
-  private String createAndSaveRefreshToken(User user) {
+  private String createAndSaveRefreshToken(User user, boolean rememberMe) {
 
     String token = UUID.randomUUID().toString();
+    String tokenHash = passwordEncoder.encode(token);
+
+    long ttlSeconds = rememberMe ? 7L * 24 * 60 * 60 : 24L * 60 * 60;
 
     RefreshToken refreshToken = new RefreshToken();
     refreshToken.setUserId(user.getId().toString());
-    refreshToken.setToken(token);
-    refreshToken.setExpiryDate(Instant.now().plusSeconds(604800)); // 7 days
+    refreshToken.setTokenHash(tokenHash);
+    refreshToken.setRememberMe(rememberMe);
+    refreshToken.setExpiryDate(Instant.now().plusSeconds(ttlSeconds));
     refreshTokenRepository.save(refreshToken);
 
-    log.debug("AuthService.createAndSaveRefreshToken userId={} tokenId={}", user.getId(), token);
+    enforceMaxActiveRefreshTokens(user.getId().toString());
+
+    log.debug("AuthService.createAndSaveRefreshToken userId={} rememberMe={}", user.getId(), rememberMe);
     return token;
+  }
+
+  private void enforceMaxActiveRefreshTokens(String userId) {
+    List<RefreshToken> active =
+        refreshTokenRepository.findByUserIdAndStatusAndExpiryDateAfter(
+            userId, RefreshToken.RevokedStatus.ACTIVE, Instant.now());
+
+    active.stream()
+        .sorted((a, b) -> b.getExpiryDate().compareTo(a.getExpiryDate()))
+        .skip(MAX_ACTIVE_REFRESH_TOKENS_PER_USER - 1)
+        .forEach(t -> {
+          t.setStatus(RefreshToken.RevokedStatus.REVOKED);
+          refreshTokenRepository.save(t);
+        });
   }
 }
