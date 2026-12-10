@@ -2,8 +2,9 @@ package com.shopora.user.controller;
 
 import com.shopora.user.dto.AuthResponse;
 import com.shopora.user.dto.LoginRequest;
-import com.shopora.user.dto.RegisterRequest;
+import com.shopora.user.dto.RefreshTokenRequest;
 import com.shopora.user.dto.RefreshTokenResponse;
+import com.shopora.user.dto.RegisterRequest;
 import com.shopora.user.dto.ResetPasswordRequest;
 import com.shopora.user.dto.TokenValidationResponse;
 import com.shopora.user.service.AuthService;
@@ -54,9 +55,10 @@ public class AuthController {
   }
 
   @PostMapping("/refresh")
-  public ResponseEntity<RefreshTokenResponse> refresh(@RequestBody String refreshToken) {
+  public ResponseEntity<RefreshTokenResponse> refresh(
+      @Valid @RequestBody RefreshTokenRequest request) {
     log.info("AuthController.refresh called");
-    RefreshTokenResponse response = authService.refreshToken(refreshToken);
+    RefreshTokenResponse response = authService.refreshToken(request.refreshToken());
     return ResponseEntity.ok()
         .headers(authCookieHeaders(response.accessToken(), response.expiresIn(), response.refreshToken(), response.refreshTokenExpiresIn()))
         .body(response);
