@@ -3,7 +3,9 @@ package com.shopora.order.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,7 +70,17 @@ public class OrderService {
     List<OrderItem> orderItems = new ArrayList<>();
     BigDecimal subtotal = BigDecimal.ZERO;
 
+    Map<String, Integer> quantitiesByProduct = new LinkedHashMap<>();
     for (CreateOrderRequest.CreateOrderItem requestedItem : request.items()) {
+      quantitiesByProduct.merge(
+          requestedItem.productId(),
+          requestedItem.quantity(),
+          Integer::sum);
+    }
+
+    for (Map.Entry<String, Integer> entry : quantitiesByProduct.entrySet()) {
+      CreateOrderRequest.CreateOrderItem requestedItem =
+          new CreateOrderRequest.CreateOrderItem(entry.getKey(), entry.getValue());
       ProductPricingResponse product = fetchProduct(requestedItem.productId());
 
       if (product == null || !product.active()) {
@@ -128,12 +140,26 @@ public class OrderService {
         orderItems);
 
     // Reserve stock atomically before persisting the order
-    for (CreateOrderRequest.CreateOrderItem requestedItem : request.items()) {
+    List<CreateOrderRequest.CreateOrderItem> reservedItems = new ArrayList<>();
+    for (Map.Entry<String, Integer> entry : quantitiesByProduct.entrySet()) {
+      CreateOrderRequest.CreateOrderItem requestedItem =
+          new CreateOrderRequest.CreateOrderItem(entry.getKey(), entry.getValue());
       try {
         productCatalogClient.reserveStock(Long.valueOf(requestedItem.productId()), requestedItem.quantity());
+        reservedItems.add(requestedItem);
         log.debug("createOrder stock reserved productId={} quantity={} user={}",
             requestedItem.productId(), requestedItem.quantity(), authenticatedUserId);
       } catch (Exception exception) {
+        for (CreateOrderRequest.CreateOrderItem reserved : reservedItems) {
+          try {
+            productCatalogClient.restoreStock(
+                Long.valueOf(reserved.productId()),
+                reserved.quantity());
+          } catch (Exception rollbackException) {
+            log.error("createOrder rollback failed productId={} quantity={} orderId unavailable error={}",
+                reserved.productId(), reserved.quantity(), rollbackException.getMessage(), rollbackException);
+          }
+        }
         log.error("createOrder stock reservation failed productId={} quantity={} user={} error={}",
             requestedItem.productId(), requestedItem.quantity(), authenticatedUserId, exception.getMessage(), exception);
         throw new ResponseStatusException(
@@ -142,10 +168,24 @@ public class OrderService {
       }
     }
 
-    Order saved = orderRepository.save(order);
-    log.info("Order created orderId={} user={} total={} status={}",
-        saved.getId(), authenticatedUserId, saved.getTotal(), saved.getOrderStatus());
-    return toResponse(saved);
+    try {
+      Order saved = orderRepository.save(order);
+      log.info("Order created orderId={} user={} total={} status={}",
+          saved.getId(), authenticatedUserId, saved.getTotal(), saved.getOrderStatus());
+      return toResponse(saved);
+    } catch (RuntimeException exception) {
+      for (CreateOrderRequest.CreateOrderItem reserved : reservedItems) {
+        try {
+          productCatalogClient.restoreStock(
+              Long.valueOf(reserved.productId()),
+              reserved.quantity());
+        } catch (Exception rollbackException) {
+          log.error("createOrder persistence rollback failed productId={} quantity={} error={}",
+              reserved.productId(), reserved.quantity(), rollbackException.getMessage(), rollbackException);
+        }
+      }
+      throw exception;
+    }
   }
 
   @Transactional(readOnly = true)

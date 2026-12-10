@@ -131,7 +131,6 @@ public class GatewayController {
   }
 
   private boolean isPublicEndpoint(String path, HttpMethod method) {
-    // Bulk product lookup is intentionally not public.
     return method == HttpMethod.GET
         && PUBLIC_PRODUCTS.matcher(path).matches();
   }

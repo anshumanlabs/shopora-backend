@@ -21,8 +21,7 @@ public class WishlistController {
   }
 
   @GetMapping
-  public WishlistResponse getWishlist(@RequestParam(required = false) String userId) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+  public WishlistResponse getWishlist(@RequestHeader("X-User-Id") String resolvedUserId) {
     log.info("WishlistController.getWishlist called userId={}", resolvedUserId);
     return wishlistService.getWishlist(resolvedUserId);
   }
@@ -30,8 +29,7 @@ public class WishlistController {
   @PostMapping
   @ResponseStatus(HttpStatus.OK)
   public WishlistResponse addToWishlist(
-      @RequestParam(required = false) String userId, @RequestBody WishlistRequest request) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+      @RequestHeader("X-User-Id") String resolvedUserId, @RequestBody WishlistRequest request) {
     log.info("WishlistController.addToWishlist called userId={} productId={}", resolvedUserId, request.productId());
     return wishlistService.addToWishlist(resolvedUserId, request.productId());
   }
@@ -39,8 +37,7 @@ public class WishlistController {
   @DeleteMapping("/{productId}")
   @ResponseStatus(HttpStatus.OK)
   public WishlistResponse removeFromWishlist(
-      @RequestParam(required = false) String userId, @PathVariable Long productId) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+      @RequestHeader("X-User-Id") String resolvedUserId, @PathVariable Long productId) {
     log.info("WishlistController.removeFromWishlist called userId={} productId={}", resolvedUserId, productId);
     return wishlistService.removeFromWishlist(resolvedUserId, productId);
   }
@@ -48,16 +45,14 @@ public class WishlistController {
   @PostMapping("/toggle")
   @ResponseStatus(HttpStatus.OK)
   public WishlistResponse toggleWishlist(
-      @RequestParam(required = false) String userId, @RequestBody WishlistRequest request) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+      @RequestHeader("X-User-Id") String resolvedUserId, @RequestBody WishlistRequest request) {
     log.info("WishlistController.toggleWishlist called userId={} productId={}", resolvedUserId, request.productId());
     return wishlistService.toggleWishlist(resolvedUserId, request.productId());
   }
 
   @DeleteMapping
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void clearWishlist(@RequestParam(required = false) String userId) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+  public void clearWishlist(@RequestHeader("X-User-Id") String resolvedUserId) {
     log.info("WishlistController.clearWishlist called userId={}", resolvedUserId);
     wishlistService.clearWishlist(resolvedUserId);
   }

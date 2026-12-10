@@ -23,8 +23,7 @@ public class CartController {
   }
 
   @GetMapping
-  public CartResponse getCart(@RequestParam(required = false) String userId) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+  public CartResponse getCart(@RequestHeader("X-User-Id") String resolvedUserId) {
     log.info("CartController.getCart called userId={}", resolvedUserId);
     return cartService.getCart(resolvedUserId);
   }
@@ -32,8 +31,7 @@ public class CartController {
   @PutMapping
   @ResponseStatus(HttpStatus.OK)
   public CartResponse saveCart(
-      @RequestParam(required = false) String userId, @RequestBody List<CartItemResponse> items) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+      @RequestHeader("X-User-Id") String resolvedUserId, @RequestBody List<CartItemResponse> items) {
     log.info("CartController.saveCart called userId={} itemCount={}",
         resolvedUserId, items == null ? 0 : items.size());
     return cartService.saveCart(resolvedUserId, items);
@@ -41,8 +39,7 @@ public class CartController {
 
   @DeleteMapping
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void clearCart(@RequestParam(required = false) String userId) {
-    String resolvedUserId = userId == null ? "guest" : userId;
+  public void clearCart(@RequestHeader("X-User-Id") String resolvedUserId) {
     log.info("CartController.clearCart called userId={}", resolvedUserId);
     cartService.clearCart(resolvedUserId);
   }
