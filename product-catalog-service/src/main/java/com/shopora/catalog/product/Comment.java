@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDate;
+import java.util.UUID;
 
 @Entity
 @Table(name = "comments")
@@ -45,6 +46,7 @@ public class Comment {
     this.rating = rating;
     this.comment = comment;
     this.date = date;
+    this.userId = UUID.randomUUID().toString();
   }
 
   public Comment(

@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -14,6 +15,16 @@ public class ApiExceptionHandler {
   ResponseEntity<String> notFound(RuntimeException e) {
     log.warn("ProductNotFoundException handled: {}", e.getMessage());
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+  }
+
+  @ExceptionHandler(ResponseStatusException.class)
+  ResponseEntity<String> responseStatus(ResponseStatusException e) {
+    HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
+    if (status == null) {
+      status = HttpStatus.INTERNAL_SERVER_ERROR;
+    }
+    log.warn("ResponseStatusException handled: status={} reason={}", status, e.getReason());
+    return ResponseEntity.status(status).body(e.getReason());
   }
 
   @ExceptionHandler(Exception.class)

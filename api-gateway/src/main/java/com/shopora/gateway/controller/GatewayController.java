@@ -35,7 +35,7 @@ public class GatewayController {
   private final GatewayServiceProperties services;
 
   private static final Pattern PUBLIC_PRODUCTS =
-      Pattern.compile("^/api/products(?:/\\d+)?$");
+      Pattern.compile("^/api/products(?:/\\d+(?:/comments)?)?$");
 
   public GatewayController(
       WebClient.Builder webClientBuilder,
