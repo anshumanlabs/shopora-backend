@@ -3,7 +3,6 @@ package com.shopora.user.repository;
 import com.shopora.user.entity.RefreshToken;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,7 +19,8 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
 
   @Modifying
   @Transactional
-  @Query("update RefreshToken r set r.status = com.shopora.user.entity.RefreshToken.RevokedStatus.REVOKED where r.userId = :userId")
+  @Query(
+      "update RefreshToken r set r.status = com.shopora.user.entity.RefreshToken.RevokedStatus.REVOKED where r.userId = :userId")
   void revokeAllByUserId(@Param("userId") String userId);
 
   @Modifying
@@ -30,6 +30,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
 
   @Modifying
   @Transactional
-  @Query("delete from RefreshToken r where r.userId = :userId and r.status = com.shopora.user.entity.RefreshToken.RevokedStatus.REVOKED")
+  @Query(
+      "delete from RefreshToken r where r.userId = :userId and r.status = com.shopora.user.entity.RefreshToken.RevokedStatus.REVOKED")
   int deleteRevokedByUserId(@Param("userId") String userId);
 }

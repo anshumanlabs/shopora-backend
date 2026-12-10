@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 public class UserDataLoader implements CommandLineRunner {
   private static final Logger log = LoggerFactory.getLogger(UserDataLoader.class);
 
-
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
 

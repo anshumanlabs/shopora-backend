@@ -15,6 +15,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(PaymentNotFoundException.class)
   public ResponseEntity<Map<String, Object>> handleNotFound(PaymentNotFoundException ex) {
+    log.warn("Payment not found: {}", ex.getMessage());
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("error", ex.getMessage());
     body.put("status", 404);
@@ -24,6 +25,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
+    log.error("Unhandled payment service exception", ex);
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("error", ex.getMessage());
     body.put("status", 500);

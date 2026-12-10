@@ -1,15 +1,5 @@
 package com.shopora.user.service;
 
-import java.time.Instant;
-import java.util.List;
-import java.util.UUID;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import com.shopora.user.dto.AuthResponse;
 import com.shopora.user.dto.LoginRequest;
 import com.shopora.user.dto.RefreshTokenResponse;
@@ -24,6 +14,14 @@ import com.shopora.user.repository.RefreshTokenRepository;
 import com.shopora.user.repository.TokenBlacklistRepository;
 import com.shopora.user.repository.UserRepository;
 import com.shopora.user.security.JwtService;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @Transactional
@@ -31,7 +29,6 @@ public class AuthService {
   private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
   private static final int MAX_ACTIVE_REFRESH_TOKENS_PER_USER = 5;
-
 
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
@@ -85,10 +82,11 @@ public class AuthService {
     User user =
         userRepository
             .findByEmailIgnoreCase(email)
-            .orElseThrow(() -> {
-              log.warn("AuthService.login rejected: user not found email={}", email);
-              return new IllegalArgumentException("Invalid email or password");
-            });
+            .orElseThrow(
+                () -> {
+                  log.warn("AuthService.login rejected: user not found email={}", email);
+                  return new IllegalArgumentException("Invalid email or password");
+                });
 
     if (!user.isEnabled() || !passwordEncoder.matches(request.password(), user.getPassword())) {
       log.warn("AuthService.login rejected: invalid credentials email={}", email);
@@ -109,8 +107,10 @@ public class AuthService {
       return new TokenValidationResponse(false, null, null, null);
     }
 
-    log.info("AuthService.validateToken completed userId={} email={}",
-        jwtService.extractUserId(jwt), jwtService.extractEmail(jwt));
+    log.info(
+        "AuthService.validateToken completed userId={} email={}",
+        jwtService.extractUserId(jwt),
+        jwtService.extractEmail(jwt));
     return new TokenValidationResponse(
         true,
         jwtService.extractUserId(jwt),
@@ -140,7 +140,8 @@ public class AuthService {
     }
 
     if (stored.getStatus() == RefreshToken.RevokedStatus.REVOKED) {
-      log.warn("AuthService.refreshToken rejected: reused revoked token userId={}", stored.getUserId());
+      log.warn(
+          "AuthService.refreshToken rejected: reused revoked token userId={}", stored.getUserId());
       refreshTokenRepository.revokeAllByUserId(stored.getUserId());
       throw new InvalidRefreshTokenException("Refresh token has been revoked");
     }
@@ -154,10 +155,11 @@ public class AuthService {
     User user =
         userRepository
             .findById(java.util.UUID.fromString(userId))
-            .orElseThrow(() -> {
-              log.warn("AuthService.refreshToken rejected: user not found userId={}", userId);
-              return new InvalidRefreshTokenException("User not found");
-            });
+            .orElseThrow(
+                () -> {
+                  log.warn("AuthService.refreshToken rejected: user not found userId={}", userId);
+                  return new InvalidRefreshTokenException("User not found");
+                });
 
     if (!user.isEnabled()) {
       log.warn("AuthService.refreshToken rejected: user disabled userId={}", user.getId());
@@ -175,8 +177,10 @@ public class AuthService {
 
   public void logout(String authorization) {
 
-    String jwt = authorization != null && authorization.startsWith("Bearer ")
-        ? authorization.substring(7) : authorization;
+    String jwt =
+        authorization != null && authorization.startsWith("Bearer ")
+            ? authorization.substring(7)
+            : authorization;
 
     log.info("AuthService.logout called");
 
@@ -202,14 +206,18 @@ public class AuthService {
     User user =
         userRepository
             .findByEmailIgnoreCase(normalizedEmail)
-            .orElseThrow(() -> {
-              log.warn("AuthService.resetPassword rejected: user not found email={}", normalizedEmail);
-              return new IllegalArgumentException("No user found with this email");
-            });
+            .orElseThrow(
+                () -> {
+                  log.warn(
+                      "AuthService.resetPassword rejected: user not found email={}",
+                      normalizedEmail);
+                  return new IllegalArgumentException("No user found with this email");
+                });
 
     user.setPassword(passwordEncoder.encode(newPassword));
     userRepository.save(user);
-    log.info("AuthService.resetPassword completed userId={} email={}", user.getId(), normalizedEmail);
+    log.info(
+        "AuthService.resetPassword completed userId={} email={}", user.getId(), normalizedEmail);
   }
 
   private AuthResponse createAuthResponse(User user, boolean rememberMe) {
@@ -222,7 +230,11 @@ public class AuthService {
 
     log.debug("AuthService.createAuthResponse userId={}", user.getId());
     return AuthResponse.from(
-        accessToken, refreshToken, jwtService.getAccessExpiration() / 1000, refreshTtlSeconds, user);
+        accessToken,
+        refreshToken,
+        jwtService.getAccessExpiration() / 1000,
+        refreshTtlSeconds,
+        user);
   }
 
   private RefreshTokenResponse createAuthResponseWithRefresh(User user, boolean rememberMe) {
@@ -258,7 +270,8 @@ public class AuthService {
 
     enforceMaxActiveRefreshTokens(user.getId().toString());
 
-    log.debug("AuthService.createAndSaveRefreshToken userId={} rememberMe={}", user.getId(), rememberMe);
+    log.debug(
+        "AuthService.createAndSaveRefreshToken userId={} rememberMe={}", user.getId(), rememberMe);
     return token;
   }
 
@@ -270,9 +283,10 @@ public class AuthService {
     active.stream()
         .sorted((a, b) -> b.getExpiryDate().compareTo(a.getExpiryDate()))
         .skip(MAX_ACTIVE_REFRESH_TOKENS_PER_USER - 1)
-        .forEach(t -> {
-          t.setStatus(RefreshToken.RevokedStatus.REVOKED);
-          refreshTokenRepository.save(t);
-        });
+        .forEach(
+            t -> {
+              t.setStatus(RefreshToken.RevokedStatus.REVOKED);
+              refreshTokenRepository.save(t);
+            });
   }
 }

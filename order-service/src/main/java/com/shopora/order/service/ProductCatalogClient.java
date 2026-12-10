@@ -10,7 +10,6 @@ import org.springframework.web.client.RestClient;
 public class ProductCatalogClient {
   private static final Logger log = LoggerFactory.getLogger(ProductCatalogClient.class);
 
-
   private final RestClient restClient;
 
   public ProductCatalogClient(
@@ -22,10 +21,12 @@ public class ProductCatalogClient {
 
   public ProductPricingResponse getProduct(String productId) {
     log.debug("getProduct called productId={}", productId);
-    ProductPricingResponse product = restClient.get()
-        .uri("/api/products/{id}", productId)
-        .retrieve()
-        .body(ProductPricingResponse.class);
+    ProductPricingResponse product =
+        restClient
+            .get()
+            .uri("/api/products/{id}", productId)
+            .retrieve()
+            .body(ProductPricingResponse.class);
     if (product == null) {
       log.warn("getProduct returned null productId={}", productId);
     } else {
@@ -36,7 +37,8 @@ public class ProductCatalogClient {
 
   public void restoreStock(Long productId, int quantity) {
     log.debug("restoreStock called productId={} quantity={}", productId, quantity);
-    restClient.post()
+    restClient
+        .post()
         .uri("/api/products/{id}/restore?quantity={quantity}", productId, quantity)
         .retrieve()
         .toBodilessEntity();
@@ -45,7 +47,8 @@ public class ProductCatalogClient {
 
   public void reserveStock(Long productId, int quantity) {
     log.debug("reserveStock called productId={} quantity={}", productId, quantity);
-    restClient.post()
+    restClient
+        .post()
         .uri("/api/products/{id}/reserve?quantity={quantity}", productId, quantity)
         .retrieve()
         .toBodilessEntity();

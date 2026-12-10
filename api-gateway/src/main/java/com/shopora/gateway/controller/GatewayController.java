@@ -1,9 +1,16 @@
 package com.shopora.gateway.controller;
 
+import com.shopora.gateway.config.GatewayServiceProperties;
+import com.shopora.gateway.trace.TraceContext;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.buffer.DataBufferUtils;
@@ -19,17 +26,15 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
-
-import com.shopora.gateway.config.GatewayServiceProperties;
-import com.shopora.gateway.trace.TraceContext;
-
 import reactor.core.publisher.Mono;
 
+@Tag(
+    name = "API Gateway",
+    description = "Reverse proxy endpoint routing requests to downstream microservices")
 @RestController
-@RequestMapping("/api")
+@RequestMapping(value = "/api", produces = MediaType.APPLICATION_JSON_VALUE)
 public class GatewayController {
   private static final Logger log = LoggerFactory.getLogger(GatewayController.class);
-
 
   private final WebClient webClient;
   private final GatewayServiceProperties services;
@@ -37,14 +42,24 @@ public class GatewayController {
   private static final Pattern PUBLIC_PRODUCTS =
       Pattern.compile("^/api/products(?:/\\d+(?:/comments)?)?$");
 
-  public GatewayController(
-      WebClient.Builder webClientBuilder,
-      GatewayServiceProperties services) {
+  public GatewayController(WebClient.Builder webClientBuilder, GatewayServiceProperties services) {
     this.webClient = webClientBuilder.build();
     this.services = services;
     log.info("GatewayController initialized");
   }
 
+  @Operation(
+      summary = "Proxy request to downstream service",
+      description =
+          "Reverse-proxies any HTTP method to the appropriate backend service based on path. "
+              + "Public endpoints (product listings, auth) require no authentication; all others require "
+              + "a valid Bearer token. Trace context headers are propagated end-to-end.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Request proxied successfully"),
+    @ApiResponse(responseCode = "401", description = "Missing or invalid Authorization header"),
+    @ApiResponse(responseCode = "404", description = "No backend service for path"),
+    @ApiResponse(responseCode = "502", description = "Downstream service error")
+  })
   @RequestMapping(
       value = "/**",
       method = {
@@ -56,29 +71,42 @@ public class GatewayController {
         RequestMethod.OPTIONS,
         RequestMethod.HEAD
       })
-  public Mono<ResponseEntity<byte[]>> proxy(ServerHttpRequest request) {
+  public Mono<ResponseEntity<byte[]>> proxy(
+      @Parameter(
+              in = ParameterIn.QUERY,
+              name = "query",
+              description = "Original query string forwarded to backend")
+          ServerHttpRequest request) {
     String path = request.getURI().getPath();
     String method = request.getMethod() != null ? request.getMethod().name() : "UNKNOWN";
 
-    // Set up trace context from incoming headers or generate new
     String incomingTraceparent = request.getHeaders().getFirst(TraceContext.traceparentHeader());
     String incomingTracestate = request.getHeaders().getFirst(TraceContext.tracestateHeader());
-    String incomingCorrelationId = request.getHeaders().getFirst(TraceContext.correlationIdHeader());
+    String incomingCorrelationId =
+        request.getHeaders().getFirst(TraceContext.correlationIdHeader());
 
-    String traceparent = incomingTraceparent != null ? incomingTraceparent : TraceContext.rootTraceparent();
+    String traceparent =
+        incomingTraceparent != null ? incomingTraceparent : TraceContext.rootTraceparent();
     String tracestate = incomingTracestate != null ? incomingTracestate : "";
-    String correlationId = incomingCorrelationId != null ? incomingCorrelationId : TraceContext.extractTraceId(traceparent);
+    String correlationId =
+        incomingCorrelationId != null
+            ? incomingCorrelationId
+            : TraceContext.extractTraceId(traceparent);
 
     TraceContext.beginWithService(traceparent, tracestate, correlationId, "api-gateway");
 
     log.info("GatewayController called method={} path={}", method, path);
 
-    return processRequest(request, path, method, traceparent, tracestate, correlationId)
+    return processRequest(request, path, traceparent, tracestate, correlationId)
         .doFinally(signalType -> TraceContext.end());
   }
 
-  private Mono<ResponseEntity<byte[]>> processRequest(ServerHttpRequest request, String path, String method,
-                                                      String traceparent, String tracestate, String correlationId) {
+  private Mono<ResponseEntity<byte[]>> processRequest(
+      ServerHttpRequest request,
+      String path,
+      String traceparent,
+      String tracestate,
+      String correlationId) {
     if (request.getMethod() == HttpMethod.OPTIONS) {
       log.debug("GatewayController handling OPTIONS preflight path={}", path);
       return forwardRequest(request, path, null, traceparent, tracestate, correlationId);
@@ -111,28 +139,35 @@ public class GatewayController {
     String token = authHeader.substring(7);
 
     return validateToken(token, traceparent, tracestate, correlationId)
-        .flatMap(validation -> {
-          if (!Boolean.TRUE.equals(validation.valid())) {
-            log.warn("GatewayController rejected: invalid or expired token path={}", path);
-            return Mono.just(
-                ResponseEntity.status(401)
-                    .body("Invalid or expired token".getBytes(StandardCharsets.UTF_8)));
-          }
+        .flatMap(
+            validation -> {
+              if (!Boolean.TRUE.equals(validation.valid())) {
+                log.warn("GatewayController rejected: invalid or expired token path={}", path);
+                return Mono.just(
+                    ResponseEntity.status(401)
+                        .body("Invalid or expired token".getBytes(StandardCharsets.UTF_8)));
+              }
 
-          log.debug("GatewayController token validated path={} userId={}", path, validation.userId());
-          return forwardRequest(request, path, validation, traceparent, tracestate, correlationId);
-        })
-        .onErrorResume(ex -> {
-          log.error("GatewayController token validation failed path={} error={}", path, ex.getMessage(), ex);
-          return Mono.just(
-              ResponseEntity.status(401)
-                  .body("Token validation failed".getBytes(StandardCharsets.UTF_8)));
-        });
+              log.debug(
+                  "GatewayController token validated path={} userId={}", path, validation.userId());
+              return forwardRequest(
+                  request, path, validation, traceparent, tracestate, correlationId);
+            })
+        .onErrorResume(
+            ex -> {
+              log.error(
+                  "GatewayController token validation failed path={} error={}",
+                  path,
+                  ex.getMessage(),
+                  ex);
+              return Mono.just(
+                  ResponseEntity.status(401)
+                      .body("Token validation failed".getBytes(StandardCharsets.UTF_8)));
+            });
   }
 
   private boolean isPublicEndpoint(String path, HttpMethod method) {
-    return method == HttpMethod.GET
-        && PUBLIC_PRODUCTS.matcher(path).matches();
+    return method == HttpMethod.GET && PUBLIC_PRODUCTS.matcher(path).matches();
   }
 
   private Mono<ResponseEntity<byte[]>> forwardRequest(
@@ -155,35 +190,32 @@ public class GatewayController {
     URI targetUri =
         UriComponentsBuilder.fromUriString(base)
             .path(path)
-            .query(request.getURI().getQuery() == null
-                ? ""
-                : request.getURI().getQuery())
+            .query(request.getURI().getQuery() == null ? "" : request.getURI().getQuery())
             .build(true)
             .toUri();
 
     HttpHeaders headers = new HttpHeaders();
 
-    request.getHeaders().forEach((name, values) -> {
-      if (isHopByHop(name) || isTrustedOnlyHeader(name)) {
-        return;
-      }
+    request
+        .getHeaders()
+        .forEach(
+            (name, values) -> {
+              if (isHopByHop(name) || isTrustedOnlyHeader(name)) {
+                return;
+              }
 
-      values.forEach(value -> headers.add(name, value));
-    });
+              values.forEach(value -> headers.add(name, value));
+            });
 
-    // Always forward the original Authorization header so downstream services
-    // can authenticate the request independently.
     String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
     if (authHeader != null) {
       headers.set(HttpHeaders.AUTHORIZATION, authHeader);
     }
 
-    // Forward trace context headers
     headers.set(TraceContext.traceparentHeader(), traceparent);
     headers.set(TraceContext.tracestateHeader(), tracestate);
     headers.set(TraceContext.correlationIdHeader(), correlationId);
 
-    // Identity headers are created only from a validated token.
     if (validation != null) {
       headers.set("X-User-Id", validation.userId());
       headers.set("X-User-Role", validation.role());
@@ -191,50 +223,63 @@ public class GatewayController {
     }
 
     return DataBufferUtils.join(request.getBody())
-        .map(dataBuffer -> {
-          byte[] bytes = new byte[dataBuffer.readableByteCount()];
-          dataBuffer.read(bytes);
-          DataBufferUtils.release(dataBuffer);
-          return bytes;
-        })
+        .map(
+            dataBuffer -> {
+              byte[] bytes = new byte[dataBuffer.readableByteCount()];
+              dataBuffer.read(bytes);
+              DataBufferUtils.release(dataBuffer);
+              return bytes;
+            })
         .defaultIfEmpty(new byte[0])
-        .flatMap(body ->
-            webClient.method(request.getMethod())
-                .uri(targetUri)
-                .headers(outgoing -> outgoing.addAll(headers))
-                .bodyValue(body)
-                .exchangeToMono(this::forwardResponse))
-        .onErrorResume(ex -> {
-          log.error("GatewayController.forwardRequest backend error path={} base={} error={}",
-              path, base, ex.getMessage(), ex);
-          return Mono.just(
-              ResponseEntity.status(502)
-                  .body(("Gateway error: " + ex.getMessage()).getBytes(StandardCharsets.UTF_8)));
-        });
+        .flatMap(
+            body ->
+                webClient
+                    .method(request.getMethod())
+                    .uri(targetUri)
+                    .headers(outgoing -> outgoing.addAll(headers))
+                    .bodyValue(body)
+                    .exchangeToMono(this::forwardResponse))
+        .onErrorResume(
+            ex -> {
+              log.error(
+                  "GatewayController.forwardRequest backend error path={} base={} error={}",
+                  path,
+                  base,
+                  ex.getMessage(),
+                  ex);
+              return Mono.just(
+                  ResponseEntity.status(502)
+                      .body(
+                          ("Gateway error: " + ex.getMessage()).getBytes(StandardCharsets.UTF_8)));
+            });
   }
 
-  private Mono<TokenValidation> validateToken(String token, String traceparent, String tracestate, String correlationId) {
+  private Mono<TokenValidation> validateToken(
+      String token, String traceparent, String tracestate, String correlationId) {
     log.debug("GatewayController.validateToken calling user service traceparent={}", traceparent);
-    return webClient.post()
+    return webClient
+        .post()
         .uri(services.user() + "/api/v1/auth/validate")
         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
         .header(TraceContext.traceparentHeader(), traceparent)
         .header(TraceContext.tracestateHeader(), tracestate)
         .header(TraceContext.correlationIdHeader(), correlationId)
-        .exchangeToMono(response -> {
-          if (response.statusCode().is2xxSuccessful()) {
-            return response.bodyToMono(AuthValidationResponse.class)
-                .map(result -> new TokenValidation(
-                    result.valid(),
-                    result.userId(),
-                    result.email(),
-                    result.role()));
-          }
+        .exchangeToMono(
+            response -> {
+              if (response.statusCode().is2xxSuccessful()) {
+                return response
+                    .bodyToMono(AuthValidationResponse.class)
+                    .map(
+                        result ->
+                            new TokenValidation(
+                                result.valid(), result.userId(), result.email(), result.role()));
+              }
 
-          log.warn("GatewayController.validateToken user service returned status={}",
-              response.statusCode());
-          return Mono.just(new TokenValidation(false, null, null, null));
-        });
+              log.warn(
+                  "GatewayController.validateToken user service returned status={}",
+                  response.statusCode());
+              return Mono.just(new TokenValidation(false, null, null, null));
+            });
   }
 
   private Mono<ResponseEntity<byte[]>> forwardResponse(ClientResponse response) {
@@ -242,18 +287,23 @@ public class GatewayController {
     log.debug("GatewayController.forwardResponse downstream status={}", statusCode);
     HttpHeaders headers = new HttpHeaders();
 
-    response.headers().asHttpHeaders().forEach(
-        (name, values) -> values.forEach(value -> headers.add(name, value)));
+    response
+        .headers()
+        .asHttpHeaders()
+        .forEach((name, values) -> values.forEach(value -> headers.add(name, value)));
 
     headers.remove(HttpHeaders.CONTENT_LENGTH);
     headers.remove(HttpHeaders.TRANSFER_ENCODING);
 
-    return response.bodyToMono(byte[].class)
+    return response
+        .bodyToMono(byte[].class)
         .defaultIfEmpty(new byte[0])
-        .map(body -> ResponseEntity.status(statusCode)
-            .headers(headers)
-            .contentType(contentType(headers.getContentType()))
-            .body(body));
+        .map(
+            body ->
+                ResponseEntity.status(statusCode)
+                    .headers(headers)
+                    .contentType(contentType(headers.getContentType()))
+                    .body(body));
   }
 
   private String baseUrlFor(String path) {
@@ -286,10 +336,7 @@ public class GatewayController {
 
   private boolean isTrustedOnlyHeader(String name) {
     return switch (name.toLowerCase()) {
-      case "x-user-id",
-          "x-user-role",
-          "x-user-email",
-          "x-internal-secret" -> true;
+      case "x-user-id", "x-user-role", "x-user-email", "x-internal-secret" -> true;
       default -> false;
     };
   }
@@ -303,7 +350,8 @@ public class GatewayController {
           "te",
           "trailers",
           "transfer-encoding",
-          "upgrade" -> true;
+          "upgrade" ->
+          true;
       default -> false;
     };
   }
@@ -312,15 +360,7 @@ public class GatewayController {
     return mediaType == null ? MediaType.APPLICATION_JSON : mediaType;
   }
 
-  private record TokenValidation(
-      boolean valid,
-      String userId,
-      String email,
-      String role) {}
+  private record TokenValidation(boolean valid, String userId, String email, String role) {}
 
-  private record AuthValidationResponse(
-      boolean valid,
-      String userId,
-      String email,
-      String role) {}
+  private record AuthValidationResponse(boolean valid, String userId, String email, String role) {}
 }

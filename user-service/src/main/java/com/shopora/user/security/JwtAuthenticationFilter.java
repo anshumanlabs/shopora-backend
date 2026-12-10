@@ -26,12 +26,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
-
   private final JwtService jwtService;
   private final UserRepository userRepository;
   private final TokenBlacklistRepository tokenBlacklistRepository;
 
-  public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository,
+  public JwtAuthenticationFilter(
+      JwtService jwtService,
+      UserRepository userRepository,
       TokenBlacklistRepository tokenBlacklistRepository) {
     this.jwtService = jwtService;
     this.userRepository = userRepository;
@@ -90,7 +91,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 });
 
       } catch (JwtException | IllegalArgumentException ex) {
-        log.warn("JwtAuthenticationFilter token validation failed path={} error={}", path, ex.getMessage());
+        log.warn(
+            "JwtAuthenticationFilter token validation failed path={} error={}",
+            path,
+            ex.getMessage());
         SecurityContextHolder.clearContext();
       }
     } else {

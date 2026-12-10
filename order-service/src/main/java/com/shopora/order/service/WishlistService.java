@@ -1,16 +1,14 @@
 package com.shopora.order.service;
 
+import com.shopora.order.dto.WishlistItemResponse;
+import com.shopora.order.dto.WishlistResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-
-import com.shopora.order.dto.WishlistItemResponse;
-import com.shopora.order.dto.WishlistResponse;
 
 @Service
 public class WishlistService {
@@ -28,35 +26,37 @@ public class WishlistService {
 
   public WishlistResponse addToWishlist(String userId, Long productId) {
     log.debug("addToWishlist called userId={} productId={}", userId, productId);
-    
-    Map<Long, WishlistItemResponse> userWishlist = wishlists.computeIfAbsent(userId, k -> new ConcurrentHashMap<>());
-    
+
+    Map<Long, WishlistItemResponse> userWishlist =
+        wishlists.computeIfAbsent(userId, k -> new ConcurrentHashMap<>());
+
     if (!userWishlist.containsKey(productId)) {
       WishlistItemResponse item = new WishlistItemResponse(productId, Instant.now().toString());
       userWishlist.put(productId, item);
       log.info("Added to wishlist userId={} productId={}", userId, productId);
     }
-    
+
     return getWishlist(userId);
   }
 
   public WishlistResponse removeFromWishlist(String userId, Long productId) {
     log.debug("removeFromWishlist called userId={} productId={}", userId, productId);
-    
+
     Map<Long, WishlistItemResponse> userWishlist = wishlists.get(userId);
     if (userWishlist != null) {
       userWishlist.remove(productId);
       log.info("Removed from wishlist userId={} productId={}", userId, productId);
     }
-    
+
     return getWishlist(userId);
   }
 
   public WishlistResponse toggleWishlist(String userId, Long productId) {
     log.debug("toggleWishlist called userId={} productId={}", userId, productId);
-    
-    Map<Long, WishlistItemResponse> userWishlist = wishlists.computeIfAbsent(userId, k -> new ConcurrentHashMap<>());
-    
+
+    Map<Long, WishlistItemResponse> userWishlist =
+        wishlists.computeIfAbsent(userId, k -> new ConcurrentHashMap<>());
+
     if (userWishlist.containsKey(productId)) {
       userWishlist.remove(productId);
       log.info("Toggled off wishlist userId={} productId={}", userId, productId);
@@ -65,7 +65,7 @@ public class WishlistService {
       userWishlist.put(productId, item);
       log.info("Toggled on wishlist userId={} productId={}", userId, productId);
     }
-    
+
     return getWishlist(userId);
   }
 

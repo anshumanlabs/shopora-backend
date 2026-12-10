@@ -1,12 +1,4 @@
 package com.shopora.order.model;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -16,15 +8,17 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "orders")
 public class Order {
-  private static final Logger log = LoggerFactory.getLogger(Order.class);
 
-
-  @Id
-  private String id;
+  @Id private String id;
 
   @Column(nullable = false)
   private String userId;
@@ -50,11 +44,9 @@ public class Order {
   @Column(nullable = false)
   private LocalDateTime createdAt = LocalDateTime.now();
 
-  @Column
-  private LocalDateTime updatedAt;
+  @Column private LocalDateTime updatedAt;
 
-  @Embedded
-  private ShippingAddress shippingAddress;
+  @Embedded private ShippingAddress shippingAddress;
 
   @OneToMany(
       mappedBy = "order",

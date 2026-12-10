@@ -2,7 +2,6 @@ package com.shopora.gateway.config;
 
 import java.util.Arrays;
 import java.util.List;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -16,7 +15,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 @EnableConfigurationProperties(GatewayServiceProperties.class)
 public class GatewayConfig {
 
-
   @Bean
   public WebClient.Builder webClientBuilder() {
     return WebClient.builder();
@@ -26,22 +24,20 @@ public class GatewayConfig {
   public CorsWebFilter corsWebFilter(
       @Value("${app.cors.allowed-origins:http://localhost:5173}") String allowedOrigins) {
 
-    List<String> origins = Arrays.stream(allowedOrigins.split(","))
-        .map(value -> value.trim())
-        .filter(value -> !value.isBlank())
-        .toList();
+    List<String> origins =
+        Arrays.stream(allowedOrigins.split(","))
+            .map(value -> value.trim())
+            .filter(value -> !value.isBlank())
+            .toList();
 
     CorsConfiguration configuration = new CorsConfiguration();
     configuration.setAllowedOriginPatterns(origins);
-    configuration.setAllowedMethods(
-        List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-    configuration.setAllowedHeaders(
-        List.of("Authorization", "Content-Type", "Accept"));
+    configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+    configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
     configuration.setAllowCredentials(true);
     configuration.setMaxAge(3600L);
 
-    UrlBasedCorsConfigurationSource source =
-        new UrlBasedCorsConfigurationSource();
+    UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 
     source.registerCorsConfiguration("/**", configuration);
 

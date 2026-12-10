@@ -1,6 +1,4 @@
 package com.shopora.catalog.product;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
@@ -11,7 +9,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "comments")
 public class Comment {
-  private static final Logger log = LoggerFactory.getLogger(Comment.class);
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,8 +46,7 @@ public class Comment {
     this.userId = UUID.randomUUID().toString();
   }
 
-  public Comment(
-      String userName, String userId, Integer rating, String comment, LocalDate date) {
+  public Comment(String userName, String userId, Integer rating, String comment, LocalDate date) {
     this.userName = userName;
     this.userId = userId;
     this.rating = rating;

@@ -3,7 +3,6 @@ package com.shopora.user.security;
 import com.shopora.user.entity.User;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class JwtService {
   private static final Logger log = LoggerFactory.getLogger(JwtService.class);
-
 
   private final SecretKey key;
   private final long accessExpiration;
@@ -35,15 +33,16 @@ public class JwtService {
 
     Date now = new Date();
 
-    String token = Jwts.builder()
-        .subject(user.getId().toString())
-        .claim("email", user.getEmail())
-        .claim("role", user.getRole().name())
-        .issuedAt(now)
-        .expiration(new Date(now.getTime() + accessExpiration))
-        .id(UUID.randomUUID().toString())
-        .signWith(key)
-        .compact();
+    String token =
+        Jwts.builder()
+            .subject(user.getId().toString())
+            .claim("email", user.getEmail())
+            .claim("role", user.getRole().name())
+            .issuedAt(now)
+            .expiration(new Date(now.getTime() + accessExpiration))
+            .id(UUID.randomUUID().toString())
+            .signWith(key)
+            .compact();
 
     log.info("JwtService.generateAccessToken completed userId={}", user.getId());
     return token;
@@ -52,7 +51,8 @@ public class JwtService {
   public String extractUserId(String token) {
 
     log.debug("JwtService.extractUserId called");
-    String userId = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
+    String userId =
+        Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getSubject();
     log.debug("JwtService.extractUserId completed userId={}", userId);
     return userId;
   }
@@ -60,12 +60,13 @@ public class JwtService {
   public String extractEmail(String token) {
 
     log.debug("JwtService.extractEmail called");
-    String email = Jwts.parser()
-        .verifyWith(key)
-        .build()
-        .parseSignedClaims(token)
-        .getPayload()
-        .get("email", String.class);
+    String email =
+        Jwts.parser()
+            .verifyWith(key)
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .get("email", String.class);
     log.debug("JwtService.extractEmail completed email={}", email);
     return email;
   }
@@ -73,12 +74,13 @@ public class JwtService {
   public String extractRole(String token) {
 
     log.debug("AuthService.extractRole called");
-    String role = Jwts.parser()
-        .verifyWith(key)
-        .build()
-        .parseSignedClaims(token)
-        .getPayload()
-        .get("role", String.class);
+    String role =
+        Jwts.parser()
+            .verifyWith(key)
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .get("role", String.class);
     log.debug("AuthService.extractRole completed role={}", role);
     return role;
   }
@@ -86,7 +88,8 @@ public class JwtService {
   public String extractJti(String token) {
 
     log.debug("JwtService.extractJti called");
-    String jti = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getId();
+    String jti =
+        Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload().getId();
     log.debug("JwtService.extractJti completed jti={}", jti);
     return jti;
   }
@@ -94,8 +97,14 @@ public class JwtService {
   public Instant extractExpiration(String token) {
 
     log.debug("JwtService.extractExpiration called");
-    Instant exp = Jwts.parser().verifyWith(key).build().parseSignedClaims(token)
-        .getPayload().getExpiration().toInstant();
+    Instant exp =
+        Jwts.parser()
+            .verifyWith(key)
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .getExpiration()
+            .toInstant();
     log.debug("JwtService.extractExpiration completed exp={}", exp);
     return exp;
   }

@@ -15,6 +15,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(OrderNotFoundException.class)
   public ResponseEntity<Map<String, Object>> handleNotFound(OrderNotFoundException ex) {
+    log.warn("Order not found: {}", ex.getMessage());
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("error", ex.getMessage());
     body.put("status", 404);
@@ -25,6 +26,7 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
   public ResponseEntity<Map<String, Object>> handleTypeMismatch(
       MethodArgumentTypeMismatchException ex) {
+    log.warn("Invalid request parameter {}: {}", ex.getName(), ex.getMessage());
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("error", "Invalid request parameter: " + ex.getName());
     body.put("status", 400);
@@ -34,6 +36,7 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(Exception.class)
   public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
+    log.error("Unhandled order service exception", ex);
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("error", ex.getMessage());
     body.put("status", 500);

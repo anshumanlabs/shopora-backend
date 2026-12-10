@@ -10,7 +10,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class UserServiceApplication {
   private static final Logger log = LoggerFactory.getLogger(UserServiceApplication.class);
 
-
   static void main(String[] args) {
     MDC.put("serviceName", "user-service");
     log.info("Starting User Service");

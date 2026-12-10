@@ -83,8 +83,7 @@ class PaymentControllerTest {
 
   @Test
   void getPaymentByOrderReturnsOk() throws Exception {
-    when(paymentService.getPaymentByOrder("user-1", "ord-1"))
-        .thenReturn(response("PENDING"));
+    when(paymentService.getPaymentByOrder("user-1", "ord-1")).thenReturn(response("PENDING"));
 
     mockMvc
         .perform(get("/api/payments").param("orderId", "ord-1").header("X-User-Id", "user-1"))
