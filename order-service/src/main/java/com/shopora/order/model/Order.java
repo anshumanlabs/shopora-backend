@@ -36,10 +36,12 @@ public class Order {
   private BigDecimal total = BigDecimal.ZERO;
 
   @Column(nullable = false)
-  private String orderStatus = "PENDING_PAYMENT";
+  private String orderStatus = OrderStatus.PENDING_PAYMENT.name();
 
   @Column(nullable = false)
   private String paymentStatus = "PENDING";
+
+  @Column private String returnStatus;
 
   @Column(nullable = false)
   private LocalDateTime createdAt = LocalDateTime.now();
@@ -72,7 +74,7 @@ public class Order {
     this.discount = discount;
     this.shipping = shipping;
     this.total = total;
-    this.orderStatus = "PENDING_PAYMENT";
+    this.orderStatus = OrderStatus.PENDING_PAYMENT.name();
     this.paymentStatus = "PENDING";
     this.createdAt = LocalDateTime.now();
     this.shippingAddress = shippingAddress;
@@ -102,23 +104,102 @@ public class Order {
       return;
     }
 
-    if ("CANCELLED".equals(orderStatus)) {
+    if (OrderStatus.CANCELLED.name().equals(orderStatus)) {
       throw new IllegalStateException("A cancelled order cannot receive payment updates");
     }
 
     this.paymentStatus = status;
-    this.orderStatus = "SUCCESS".equals(status) ? "PROCESSING" : "PENDING_PAYMENT";
+    this.orderStatus =
+        "SUCCESS".equals(status)
+            ? OrderStatus.PROCESSING.name()
+            : OrderStatus.PAYMENT_FAILED.name();
     this.updatedAt = LocalDateTime.now();
   }
 
+  public boolean advanceAutomatedStatus() {
+    return OrderStatus.valueOf(orderStatus)
+        .nextAutomatedStatus()
+        .map(
+            nextStatus -> {
+              this.orderStatus = nextStatus.name();
+              this.updatedAt = LocalDateTime.now();
+              return true;
+            })
+        .orElse(false);
+  }
+
+  public boolean advanceAutomatedReturnStatus() {
+    if (returnStatus == null) {
+      return false;
+    }
+
+    return ReturnStatus.valueOf(returnStatus)
+        .nextAutomatedStatus()
+        .map(
+            nextStatus -> {
+              this.returnStatus = nextStatus.name();
+              this.updatedAt = LocalDateTime.now();
+              return true;
+            })
+        .orElse(false);
+  }
+
+  public void requestReturn() {
+    if (!OrderStatus.DELIVERED.name().equals(orderStatus) || getReturnStatus() != null) {
+      throw new IllegalStateException("A return can only be requested for a delivered order");
+    }
+
+    this.returnStatus = ReturnStatus.INITIATED.name();
+    this.updatedAt = LocalDateTime.now();
+  }
+
+  public void decideReturn(boolean approved) {
+    migrateLegacyReturnStatus();
+    if (!ReturnStatus.INITIATED.name().equals(returnStatus)) {
+      throw new IllegalStateException("A return decision requires a pending return request");
+    }
+
+    this.returnStatus = (approved ? ReturnStatus.APPROVED : ReturnStatus.REJECTED).name();
+    this.updatedAt = LocalDateTime.now();
+  }
+
+  public boolean migrateLegacyReturnStatus() {
+    ReturnStatus legacyStatus = legacyReturnStatus();
+    if (legacyStatus == null) {
+      return false;
+    }
+
+    this.orderStatus = OrderStatus.DELIVERED.name();
+    this.returnStatus = legacyStatus.name();
+    this.updatedAt = LocalDateTime.now();
+    return true;
+  }
+
+  private ReturnStatus legacyReturnStatus() {
+    if (returnStatus != null) {
+      return null;
+    }
+
+    return switch (orderStatus) {
+      case "RETURN_REQUESTED" -> ReturnStatus.INITIATED;
+      case "RETURN_APPROVED" -> ReturnStatus.APPROVED;
+      case "RETURN_REJECTED" -> ReturnStatus.REJECTED;
+      case "RETURNED", "REFUND_INITIATED" -> ReturnStatus.RECEIVED;
+      case "REFUNDED" -> ReturnStatus.REFUND_PROCESSED;
+      default -> null;
+    };
+  }
+
   public void cancel() {
-    if ("CANCELLED".equals(orderStatus)) {
-      throw new IllegalStateException("Order is already cancelled");
+    if (!List.of(
+            OrderStatus.PENDING_PAYMENT.name(),
+            OrderStatus.PAYMENT_FAILED.name(),
+            OrderStatus.PROCESSING.name(),
+            OrderStatus.CONFIRMED.name())
+        .contains(orderStatus)) {
+      throw new IllegalStateException("Order cannot be cancelled at this stage");
     }
-    if ("DELIVERED".equals(orderStatus)) {
-      throw new IllegalStateException("A delivered order cannot be cancelled");
-    }
-    this.orderStatus = "CANCELLED";
+    this.orderStatus = OrderStatus.CANCELLED.name();
     this.updatedAt = LocalDateTime.now();
   }
 
@@ -147,7 +228,12 @@ public class Order {
   }
 
   public String getOrderStatus() {
-    return orderStatus;
+    return legacyReturnStatus() == null ? orderStatus : OrderStatus.DELIVERED.name();
+  }
+
+  public String getReturnStatus() {
+    ReturnStatus legacyStatus = legacyReturnStatus();
+    return returnStatus == null ? legacyStatus == null ? null : legacyStatus.name() : returnStatus;
   }
 
   public String getPaymentStatus() {

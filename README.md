@@ -40,6 +40,12 @@ The frontend must be started with `VITE_DATA_SOURCE=api` (see `shopora/.env.deve
 - Databases are H2 in-memory (`create-drop`) so services are self-contained for the POC/demo.
 - `product-catalog-service` seeds 10 products on startup via `ProductDataLoader`.
 - Payment completion is simulated asynchronously to demonstrate the async/polling flow from the case study.
+- The order service keeps fulfillment status separate from return status. Return tracking
+  progresses through `INITIATED`, `APPROVED`, `PICKUP_SCHEDULED`, `PICKED_UP`, `RECEIVED`,
+  and `REFUND_PROCESSED`. Configure
+  `ORDER_TRACKING_AUTO_ADVANCE=false` to disable automation and
+  `ORDER_TRACKING_STEP_DELAY_MS` to change the delay between status transitions
+  (default `120000`, or two minutes). Demo refund statuses do not issue a real payment refund.
 - The gateway is a Spring WebFlux reverse proxy that forwards requests and trace context to downstream services.
 - H2 driver class is `org.h2.Driver` (not `org.h2.database.Driver`).
 - Tests: JUnit + Spring MockMvc tests exist for `order-service` and `payment-service`. Maven `surefire-api` is not in the offline local repo, so `mvn test` cannot run here without network access; tests execute once the plugin is available.

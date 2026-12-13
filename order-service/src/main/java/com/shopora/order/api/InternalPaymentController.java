@@ -3,6 +3,7 @@ package com.shopora.order.api;
 import com.shopora.order.dto.OrderResponse;
 import com.shopora.order.model.Order;
 import com.shopora.order.repository.OrderRepository;
+import com.shopora.order.service.OrderService;
 import com.shopora.order.service.PaymentNotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -29,23 +30,26 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @Tag(
-    name = "Internal - Payment Callbacks",
-    description = "Internal endpoints for payment-service callbacks (protected by shared secret)")
+    name = "Internal Service Callbacks",
+    description = "Internal order and payment callbacks protected by a shared secret")
 @RestController
 @RequestMapping(value = "/internal", produces = MediaType.APPLICATION_JSON_VALUE)
 public class InternalPaymentController {
   private static final Logger log = LoggerFactory.getLogger(InternalPaymentController.class);
 
   private final PaymentNotificationService notificationService;
+  private final OrderService orderService;
   private final OrderRepository orderRepository;
   private final String internalSecret;
 
   public InternalPaymentController(
       PaymentNotificationService notificationService,
+      OrderService orderService,
       OrderRepository orderRepository,
       @Value("${app.internal.shared-secret}") String internalSecret) {
 
     this.notificationService = notificationService;
+    this.orderService = orderService;
     this.orderRepository = orderRepository;
     this.internalSecret = internalSecret;
     log.info("InternalPaymentController initialized");
@@ -181,6 +185,27 @@ public class InternalPaymentController {
         "InternalPaymentController.paymentResult delegating to notificationService orderId={}",
         orderId);
     return notificationService.handlePaymentResult(orderId, status);
+  }
+
+  @Operation(
+      summary = "Approve or reject an order return (internal)",
+      description = "Applies a return decision. Protected by X-Internal-Secret.")
+  @PostMapping("/orders/{orderId}/return-decision")
+  public OrderResponse returnDecision(
+      @PathVariable String orderId,
+      @RequestHeader("X-Internal-Secret") String suppliedSecret,
+      @RequestParam boolean approved) {
+    if (!constantTimeEquals(internalSecret, suppliedSecret)) {
+      log.warn(
+          "InternalPaymentController.returnDecision rejected: invalid secret orderId={}", orderId);
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid internal credential");
+    }
+
+    log.info(
+        "InternalPaymentController.returnDecision called orderId={} approved={}",
+        orderId,
+        approved);
+    return orderService.decideReturn(orderId, approved);
   }
 
   @Operation(

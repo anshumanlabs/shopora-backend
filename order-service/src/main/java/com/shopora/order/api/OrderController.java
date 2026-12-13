@@ -196,8 +196,8 @@ public class OrderController {
   @Operation(
       summary = "Cancel an order",
       description =
-          "Cancels a pending order and restores reserved stock. Only orders in "
-              + "PENDING_PAYMENT or PROCESSING status can be cancelled.")
+          "Cancels an unpaid or early-processing order and restores reserved stock. "
+              + "Cancellation is unavailable after packing begins.")
   @ApiResponses({
     @ApiResponse(responseCode = "204", description = "Order cancelled"),
     @ApiResponse(responseCode = "401", description = "Authentication required"),
@@ -228,5 +228,22 @@ public class OrderController {
 
     log.info("OrderController.cancel called orderId={} user={}", id, authenticatedUserId);
     orderService.cancelOrder(authenticatedUserId, id);
+  }
+
+  @Operation(
+      summary = "Request a return",
+      description =
+          "Requests a return for a delivered order. Demo mode advances the return lifecycle.")
+  @ApiResponses({
+    @ApiResponse(responseCode = "200", description = "Return requested"),
+    @ApiResponse(responseCode = "401", description = "Authentication required"),
+    @ApiResponse(responseCode = "404", description = "Order not found"),
+    @ApiResponse(responseCode = "409", description = "Only delivered orders can be returned")
+  })
+  @PostMapping("/{id}/return")
+  public OrderResponse requestReturn(
+      @RequestHeader("X-User-Id") String authenticatedUserId, @PathVariable String id) {
+    log.info("OrderController.requestReturn called orderId={} user={}", id, authenticatedUserId);
+    return orderService.requestReturn(authenticatedUserId, id);
   }
 }

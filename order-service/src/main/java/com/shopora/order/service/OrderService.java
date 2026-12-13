@@ -7,6 +7,7 @@ import com.shopora.order.dto.ShippingAddressResponse;
 import com.shopora.order.exception.OrderNotFoundException;
 import com.shopora.order.model.Order;
 import com.shopora.order.model.OrderItem;
+import com.shopora.order.model.OrderStatus;
 import com.shopora.order.model.ShippingAddress;
 import com.shopora.order.repository.OrderRepository;
 import java.math.BigDecimal;
@@ -265,6 +266,36 @@ public class OrderService {
   }
 
   @Transactional
+  public OrderResponse requestReturn(String userId, String orderId) {
+    Order order =
+        orderRepository
+            .findOwnedOrder(orderId, userId)
+            .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+    try {
+      order.requestReturn();
+    } catch (IllegalStateException exception) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage(), exception);
+    }
+    return toResponse(orderRepository.save(order));
+  }
+
+  @Transactional
+  public OrderResponse decideReturn(String orderId, boolean approved) {
+    Order order =
+        orderRepository
+            .findByIdFetchItems(orderId)
+            .orElseThrow(() -> new OrderNotFoundException(orderId));
+
+    try {
+      order.decideReturn(approved);
+    } catch (IllegalStateException exception) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, exception.getMessage(), exception);
+    }
+    return toResponse(orderRepository.save(order));
+  }
+
+  @Transactional
   public void cancelOrder(String userId, String orderId) {
 
     log.debug("cancelOrder called orderId={} userId={}", orderId, userId);
@@ -278,8 +309,12 @@ public class OrderService {
                   return new OrderNotFoundException(orderId);
                 });
 
-    if (!order.getOrderStatus().equals("PENDING_PAYMENT")
-        && !order.getOrderStatus().equals("PROCESSING")) {
+    if (!List.of(
+            OrderStatus.PENDING_PAYMENT.name(),
+            OrderStatus.PAYMENT_FAILED.name(),
+            OrderStatus.PROCESSING.name(),
+            OrderStatus.CONFIRMED.name())
+        .contains(order.getOrderStatus())) {
       log.warn(
           "cancelOrder rejected: order not cancellable orderId={} status={} userId={}",
           orderId,
@@ -287,12 +322,6 @@ public class OrderService {
           userId);
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Order cannot be cancelled at this stage");
-    }
-
-    if ("FAILED".equals(order.getPaymentStatus())) {
-      log.warn("cancelOrder rejected: payment failed orderId={} userId={}", orderId, userId);
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Order with failed payment cannot be cancelled");
     }
 
     // Restore stock for each item
@@ -385,6 +414,7 @@ public class OrderService {
         order.getShipping(),
         order.getTotal(),
         order.getOrderStatus(),
+        order.getReturnStatus(),
         order.getPaymentStatus(),
         order.getCreatedAt() == null ? null : order.getCreatedAt().toString());
   }

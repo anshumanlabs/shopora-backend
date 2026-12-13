@@ -1,6 +1,7 @@
 package com.shopora.order.repository;
 
 import com.shopora.order.model.Order;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -38,6 +39,21 @@ public interface OrderRepository extends JpaRepository<Order, String> {
   List<Order> findAllByUserIdFetchItems(@Param("userId") String userId);
 
   Optional<Order> findByIdAndUserId(String id, String userId);
+
+  @Query(
+      """
+      select o
+      from Order o
+      where (o.orderStatus in :orderStatuses
+      or o.returnStatus in :returnStatuses
+      or o.orderStatus in :legacyReturnStatuses)
+      and coalesce(o.updatedAt, o.createdAt) <= :cutoff
+      """)
+  List<Order> findEligibleForStatusAdvance(
+      @Param("orderStatuses") List<String> orderStatuses,
+      @Param("returnStatuses") List<String> returnStatuses,
+      @Param("legacyReturnStatuses") List<String> legacyReturnStatuses,
+      @Param("cutoff") LocalDateTime cutoff);
 
   @Query(
       """

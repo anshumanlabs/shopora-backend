@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -32,6 +33,17 @@ public class GlobalExceptionHandler {
     body.put("status", 400);
     body.put("timestamp", java.time.Instant.now().toString());
     return ResponseEntity.status(400).body(body);
+  }
+
+  @ExceptionHandler(ResponseStatusException.class)
+  public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex) {
+    int status = ex.getStatusCode().value();
+    log.warn("Order request rejected status={} reason={}", status, ex.getReason());
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("error", ex.getReason());
+    body.put("status", status);
+    body.put("timestamp", java.time.Instant.now().toString());
+    return ResponseEntity.status(status).body(body);
   }
 
   @ExceptionHandler(Exception.class)

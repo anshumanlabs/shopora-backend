@@ -15,5 +15,7 @@ public record OrderResponse(
     @Schema(description = "Shipping amount", example = "50.00") BigDecimal shipping,
     @Schema(description = "Total amount", example = "1949.00") BigDecimal total,
     @Schema(description = "Order status", example = "CONFIRMED") String orderStatus,
+    @Schema(description = "Return lifecycle status", example = "PICKUP_SCHEDULED")
+        String returnStatus,
     @Schema(description = "Payment status", example = "PAID") String paymentStatus,
     @Schema(description = "Created at", example = "2024-01-15T10:30:00") String createdAt) {}
