@@ -4,14 +4,15 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 public class TraceContextFilter extends OncePerRequestFilter {
 
   @Override
-  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
-                                  FilterChain filterChain) throws ServletException, IOException {
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+      throws ServletException, IOException {
 
     String traceparent = request.getHeader(TraceContext.traceparentHeader());
     String tracestate = request.getHeader(TraceContext.tracestateHeader());
@@ -19,7 +20,8 @@ public class TraceContextFilter extends OncePerRequestFilter {
 
     TraceContext.beginWithService(traceparent, tracestate, correlationId, "payment-service");
 
-    response.setHeader(TraceContext.traceparentHeader(),
+    response.setHeader(
+        TraceContext.traceparentHeader(),
         traceparent != null ? traceparent : TraceContext.rootTraceparent());
     response.setHeader(TraceContext.correlationIdHeader(), TraceContext.currentCorrelationId());
 

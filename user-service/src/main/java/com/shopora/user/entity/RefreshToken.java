@@ -1,5 +1,4 @@
 package com.shopora.user.entity;
-import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -9,6 +8,9 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import java.time.Instant;
+
 @Entity
 @Table(name = "refresh_tokens")
 public class RefreshToken {
@@ -20,8 +22,10 @@ public class RefreshToken {
   @Column(nullable = false)
   private String userId;
 
-  @Column(nullable = false, unique = true)
-  private String token;
+  @Column(nullable = false)
+  private String tokenHash;
+
+  @Transient private String token;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false)
@@ -30,8 +34,12 @@ public class RefreshToken {
   @Column(nullable = false)
   private Instant expiryDate;
 
+  @Column(nullable = false)
+  private boolean rememberMe;
+
   public enum RevokedStatus {
-    ACTIVE, REVOKED
+    ACTIVE,
+    REVOKED
   }
 
   public String getId() {
@@ -48,6 +56,14 @@ public class RefreshToken {
 
   public void setUserId(String userId) {
     this.userId = userId;
+  }
+
+  public String getTokenHash() {
+    return tokenHash;
+  }
+
+  public void setTokenHash(String tokenHash) {
+    this.tokenHash = tokenHash;
   }
 
   public String getToken() {
@@ -72,5 +88,13 @@ public class RefreshToken {
 
   public void setExpiryDate(Instant expiryDate) {
     this.expiryDate = expiryDate;
+  }
+
+  public boolean isRememberMe() {
+    return rememberMe;
+  }
+
+  public void setRememberMe(boolean rememberMe) {
+    this.rememberMe = rememberMe;
   }
 }

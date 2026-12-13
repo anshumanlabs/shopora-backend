@@ -24,7 +24,8 @@ public final class TraceContext {
     MDC.put(CORRELATION_ID, cid != null ? cid : "N/A");
   }
 
-  public static void beginWithService(String traceparent, String tracestate, String correlationId, String serviceName) {
+  public static void beginWithService(
+      String traceparent, String tracestate, String correlationId, String serviceName) {
     begin(traceparent, tracestate, correlationId);
     MDC.put(SERVICE_NAME, serviceName);
   }
@@ -60,9 +61,17 @@ public final class TraceContext {
     return "00-" + traceId + "-" + spanId + "-01";
   }
 
-  public static String traceparentHeader() { return TRACEPARENT_HEADER; }
-  public static String tracestateHeader() { return TRACESTATE_HEADER; }
-  public static String correlationIdHeader() { return CORRELATION_ID_HEADER; }
+  public static String traceparentHeader() {
+    return TRACEPARENT_HEADER;
+  }
+
+  public static String tracestateHeader() {
+    return TRACESTATE_HEADER;
+  }
+
+  public static String correlationIdHeader() {
+    return CORRELATION_ID_HEADER;
+  }
 
   private static String extractTraceId(String traceparent) {
     if (traceparent == null || traceparent.length() < 55) {

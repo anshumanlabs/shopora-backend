@@ -6,7 +6,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import tools.jackson.databind.ObjectMapper;
 import com.shopora.order.dto.CreateOrderRequest;
 import com.shopora.order.dto.OrderResponse;
 import com.shopora.order.service.OrderService;
@@ -20,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
 class OrderControllerTest {
@@ -45,6 +45,10 @@ class OrderControllerTest {
   }
 
   private OrderResponse response() {
+    return response(null);
+  }
+
+  private OrderResponse response(String returnStatus) {
     return new OrderResponse(
         "ord-1",
         "user-1",
@@ -54,8 +58,9 @@ class OrderControllerTest {
         BigDecimal.ZERO,
         new BigDecimal("49.00"),
         new BigDecimal("149.00"),
-        "PLACED",
-        "PENDING",
+        returnStatus == null ? "PENDING_PAYMENT" : "DELIVERED",
+        returnStatus,
+        returnStatus == null ? "PENDING" : "SUCCESS",
         "2026-01-01T00:00:00");
   }
 
@@ -93,5 +98,17 @@ class OrderControllerTest {
         .perform(get("/api/orders").header("X-User-Id", "user-1"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].id").value("ord-1"));
+  }
+
+  @Test
+  void requestReturnReturnsUpdatedOrder() throws Exception {
+    when(orderService.requestReturn("user-1", "ord-1")).thenReturn(response("INITIATED"));
+
+    mockMvc
+        .perform(post("/api/orders/ord-1/return").header("X-User-Id", "user-1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value("ord-1"))
+        .andExpect(jsonPath("$.orderStatus").value("DELIVERED"))
+        .andExpect(jsonPath("$.returnStatus").value("INITIATED"));
   }
 }

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Component;
 public class ProductDataLoader implements CommandLineRunner {
   private static final Logger log = LoggerFactory.getLogger(ProductDataLoader.class);
 
-
   private final ProductRepository productRepository;
   private final SellerRepository sellerRepository;
 

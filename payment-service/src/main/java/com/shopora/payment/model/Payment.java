@@ -1,10 +1,4 @@
 package com.shopora.payment.model;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import java.math.BigDecimal;
-import java.time.LocalDateTime;
-import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,23 +6,21 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(
     name = "payments",
-    uniqueConstraints = {
-      @UniqueConstraint(name = "uk_payment_order_id", columnNames = "order_id")
-    },
+    uniqueConstraints = {@UniqueConstraint(name = "uk_payment_order_id", columnNames = "order_id")},
     indexes = {
       @Index(name = "idx_payment_status_created", columnList = "status, created_at"),
       @Index(name = "idx_payment_user", columnList = "user_id")
     })
 public class Payment {
-  private static final Logger log = LoggerFactory.getLogger(Payment.class);
 
-
-  @Id
-  private String id;
+  @Id private String id;
 
   @Column(name = "order_id", nullable = false, unique = true)
   private String orderId;
@@ -58,11 +50,7 @@ public class Payment {
   protected Payment() {}
 
   public Payment(
-      String orderId,
-      String userId,
-      BigDecimal amount,
-      String currency,
-      String provider) {
+      String orderId, String userId, BigDecimal amount, String currency, String provider) {
 
     this.id = UUID.randomUUID().toString();
     this.orderId = orderId;

@@ -1,6 +1,4 @@
 package com.shopora.order.model;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -8,7 +6,6 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "order_items")
 public class OrderItem {
-  private static final Logger log = LoggerFactory.getLogger(OrderItem.class);
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

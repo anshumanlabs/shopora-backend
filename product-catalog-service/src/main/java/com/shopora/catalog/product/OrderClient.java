@@ -10,7 +10,6 @@ import org.springframework.web.client.RestClient;
 public class OrderClient {
   private static final Logger log = LoggerFactory.getLogger(OrderClient.class);
 
-
   private final RestClient restClient;
   private final String internalSecret;
 
@@ -24,18 +23,25 @@ public class OrderClient {
 
   public boolean hasPurchased(String userId, String productId) {
     log.debug("OrderClient.hasPurchased called userId={} productId={}", userId, productId);
-    Boolean result = restClient.get()
-        .uri(uriBuilder -> uriBuilder
-            .path("/internal/payments/orders/purchased")
-            .queryParam("userId", userId)
-            .queryParam("productId", productId)
-            .build())
-        .header("X-Internal-Secret", internalSecret)
-        .retrieve()
-        .body(Boolean.class);
+    Boolean result =
+        restClient
+            .get()
+            .uri(
+                uriBuilder ->
+                    uriBuilder
+                        .path("/internal/payments/orders/purchased")
+                        .queryParam("userId", userId)
+                        .queryParam("productId", productId)
+                        .build())
+            .header("X-Internal-Secret", internalSecret)
+            .retrieve()
+            .body(Boolean.class);
     boolean purchased = Boolean.TRUE.equals(result);
-    log.info("OrderClient.hasPurchased completed userId={} productId={} purchased={}",
-        userId, productId, purchased);
+    log.info(
+        "OrderClient.hasPurchased completed userId={} productId={} purchased={}",
+        userId,
+        productId,
+        purchased);
     return purchased;
   }
 }

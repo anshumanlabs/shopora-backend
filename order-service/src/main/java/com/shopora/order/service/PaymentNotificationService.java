@@ -1,16 +1,14 @@
 package com.shopora.order.service;
 
+import com.shopora.order.dto.OrderResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.shopora.order.dto.OrderResponse;
-
 @Service
 public class PaymentNotificationService {
   private static final Logger log = LoggerFactory.getLogger(PaymentNotificationService.class);
-
 
   private final OrderService orderService;
 
@@ -29,8 +27,10 @@ public class PaymentNotificationService {
 
     if (paymentStatus == null
         || (!"SUCCESS".equals(paymentStatus) && !"FAILED".equals(paymentStatus))) {
-      log.warn("handlePaymentResult rejected: invalid paymentStatus={} orderId={}",
-          paymentStatus, orderId);
+      log.warn(
+          "handlePaymentResult rejected: invalid paymentStatus={} orderId={}",
+          paymentStatus,
+          orderId);
       throw new IllegalArgumentException("Only SUCCESS or FAILED is supported");
     }
 

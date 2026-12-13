@@ -1,9 +1,11 @@
 package com.shopora.user.security;
 
+import com.shopora.user.repository.TokenBlacklistRepository;
 import com.shopora.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -24,13 +26,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
-
   private final JwtService jwtService;
   private final UserRepository userRepository;
+  private final TokenBlacklistRepository tokenBlacklistRepository;
 
-  public JwtAuthenticationFilter(JwtService jwtService, UserRepository userRepository) {
+  public JwtAuthenticationFilter(
+      JwtService jwtService,
+      UserRepository userRepository,
+      TokenBlacklistRepository tokenBlacklistRepository) {
     this.jwtService = jwtService;
     this.userRepository = userRepository;
+    this.tokenBlacklistRepository = tokenBlacklistRepository;
   }
 
   @Override
@@ -41,13 +47,33 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     String header = request.getHeader("Authorization");
     String path = request.getRequestURI();
 
+    String token = null;
     if (header != null && header.startsWith("Bearer ")) {
+      token = header.substring(7);
+    } else {
+      Cookie[] cookies = request.getCookies();
+      if (cookies != null) {
+        for (Cookie cookie : cookies) {
+          if ("shopora_access_token".equals(cookie.getName())) {
+            token = cookie.getValue();
+            break;
+          }
+        }
+      }
+    }
 
-      String token = header.substring(7);
+    if (token != null) {
       log.debug("JwtAuthenticationFilter processing token for path={}", path);
 
       try {
         String userId = jwtService.extractUserId(token);
+
+        if (tokenBlacklistRepository.findByJti(jwtService.extractJti(token)).isPresent()) {
+          log.warn("JwtAuthenticationFilter blacklisted token for path={}", path);
+          SecurityContextHolder.clearContext();
+          chain.doFilter(request, response);
+          return;
+        }
 
         userRepository
             .findById(UUID.fromString(userId))
@@ -65,7 +91,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 });
 
       } catch (JwtException | IllegalArgumentException ex) {
-        log.warn("JwtAuthenticationFilter token validation failed path={} error={}", path, ex.getMessage());
+        log.warn(
+            "JwtAuthenticationFilter token validation failed path={} error={}",
+            path,
+            ex.getMessage());
         SecurityContextHolder.clearContext();
       }
     } else {

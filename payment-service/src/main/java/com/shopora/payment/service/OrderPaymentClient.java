@@ -1,7 +1,6 @@
 package com.shopora.payment.service;
 
 import java.math.BigDecimal;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,7 +10,6 @@ import org.springframework.web.client.RestClient;
 @Component
 public class OrderPaymentClient {
   private static final Logger log = LoggerFactory.getLogger(OrderPaymentClient.class);
-
 
   private final RestClient restClient;
   private final String internalSecret;
@@ -27,14 +25,18 @@ public class OrderPaymentClient {
 
   public PaymentOrderDetails getPaymentDetails(String orderId, String userId) {
     log.debug("getPaymentDetails called orderId={} userId={}", orderId, userId);
-    PaymentOrderDetails details = restClient.get()
-        .uri(uriBuilder -> uriBuilder
-            .path("/internal/orders/{orderId}/payment-details")
-            .queryParam("userId", userId)
-            .build(orderId))
-        .header("X-Internal-Secret", internalSecret)
-        .retrieve()
-        .body(PaymentOrderDetails.class);
+    PaymentOrderDetails details =
+        restClient
+            .get()
+            .uri(
+                uriBuilder ->
+                    uriBuilder
+                        .path("/internal/orders/{orderId}/payment-details")
+                        .queryParam("userId", userId)
+                        .build(orderId))
+            .header("X-Internal-Secret", internalSecret)
+            .retrieve()
+            .body(PaymentOrderDetails.class);
     if (details == null) {
       log.warn("getPaymentDetails returned null orderId={} userId={}", orderId, userId);
     } else {
@@ -45,11 +47,14 @@ public class OrderPaymentClient {
 
   public void notifyOrderService(String orderId, String status) {
     log.info("notifyOrderService called orderId={} status={}", orderId, status);
-    restClient.post()
-        .uri(uriBuilder -> uriBuilder
-            .path("/internal/payments/{orderId}/result")
-            .queryParam("status", status)
-            .build(orderId))
+    restClient
+        .post()
+        .uri(
+            uriBuilder ->
+                uriBuilder
+                    .path("/internal/payments/{orderId}/result")
+                    .queryParam("status", status)
+                    .build(orderId))
         .header("X-Internal-Secret", internalSecret)
         .retrieve()
         .toBodilessEntity();

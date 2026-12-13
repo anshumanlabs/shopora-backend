@@ -15,8 +15,15 @@ public class PageResponse<T> {
 
   public PageResponse() {}
 
-  public PageResponse(List<T> content, int totalElements, int totalPages, int number, int size,
-                      boolean first, boolean last, boolean empty) {
+  public PageResponse(
+      List<T> content,
+      int totalElements,
+      int totalPages,
+      int number,
+      int size,
+      boolean first,
+      boolean last,
+      boolean empty) {
     this.content = content;
     this.totalElements = totalElements;
     this.totalPages = totalPages;
