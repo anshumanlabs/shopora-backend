@@ -150,6 +150,17 @@ public class GatewayController {
 
               log.debug(
                   "GatewayController token validated path={} userId={}", path, validation.userId());
+              if (path.startsWith("/api/products")
+                  && request.getMethod() != HttpMethod.GET
+                  && !"ADMIN".equalsIgnoreCase(validation.role())) {
+                log.warn(
+                    "GatewayController rejected: customer attempted product mutation path={} role={}",
+                    path,
+                    validation.role());
+                return Mono.just(
+                    ResponseEntity.status(403)
+                        .body("Administrator role is required".getBytes(StandardCharsets.UTF_8)));
+              }
               return forwardRequest(
                   request, path, validation, traceparent, tracestate, correlationId);
             })

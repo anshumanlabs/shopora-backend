@@ -187,7 +187,9 @@ public class AddressController {
                   return new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not found");
                 });
 
-    if (request.isDefault()) {
+    boolean effectiveDefault = request.isDefault() || address.isDefaultAddress();
+
+    if (effectiveDefault) {
       clearDefaultAddress(userId);
     }
 
@@ -199,7 +201,7 @@ public class AddressController {
         request.city(),
         request.state(),
         request.pincode(),
-        request.isDefault());
+        effectiveDefault);
 
     Address saved = addressRepository.save(address);
     log.info("AddressController.update completed addressId={} userId={}", id, userId);

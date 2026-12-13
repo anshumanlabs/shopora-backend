@@ -282,7 +282,7 @@ public class AuthService {
 
     active.stream()
         .sorted((a, b) -> b.getExpiryDate().compareTo(a.getExpiryDate()))
-        .skip(MAX_ACTIVE_REFRESH_TOKENS_PER_USER - 1)
+        .skip(MAX_ACTIVE_REFRESH_TOKENS_PER_USER)
         .forEach(
             t -> {
               t.setStatus(RefreshToken.RevokedStatus.REVOKED);
