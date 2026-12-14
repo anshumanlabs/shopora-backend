@@ -1,5 +1,9 @@
-package com.shopora.catalog.product;
+package com.shopora.catalog.controller;
 
+import com.shopora.catalog.exceptions.ProductNotFoundException;
+import com.shopora.catalog.product.PageResponse;
+import com.shopora.catalog.product.Product;
+import com.shopora.catalog.repository.ProductRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;

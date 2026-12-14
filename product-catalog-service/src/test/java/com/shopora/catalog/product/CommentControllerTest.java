@@ -15,6 +15,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.shopora.catalog.common.ApiExceptionHandler;
+import com.shopora.catalog.controller.CommentController;
+import com.shopora.catalog.repository.CommentRepository;
+import com.shopora.catalog.repository.ProductRepository;
 import java.time.LocalDate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;

@@ -14,6 +14,7 @@ import com.shopora.user.repository.RefreshTokenRepository;
 import com.shopora.user.repository.TokenBlacklistRepository;
 import com.shopora.user.repository.UserRepository;
 import com.shopora.user.security.JwtService;
+import com.shopora.user.security.PasswordEncryptionService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +34,7 @@ public class AuthService {
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final JwtService jwtService;
+  private final PasswordEncryptionService passwordEncryptionService;
   private final RefreshTokenRepository refreshTokenRepository;
   private final TokenBlacklistRepository tokenBlacklistRepository;
 
@@ -40,12 +42,14 @@ public class AuthService {
       UserRepository userRepository,
       PasswordEncoder passwordEncoder,
       JwtService jwtService,
+      PasswordEncryptionService passwordEncryptionService,
       RefreshTokenRepository refreshTokenRepository,
       TokenBlacklistRepository tokenBlacklistRepository) {
 
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.jwtService = jwtService;
+    this.passwordEncryptionService = passwordEncryptionService;
     this.refreshTokenRepository = refreshTokenRepository;
     this.tokenBlacklistRepository = tokenBlacklistRepository;
     log.info("AuthService initialized");
@@ -65,7 +69,9 @@ public class AuthService {
 
     user.setName(request.name().trim());
     user.setEmail(email);
-    user.setPassword(passwordEncoder.encode(request.password()));
+    String password = passwordEncryptionService.decryptPassword(request.password());
+    validateNewPassword(password);
+    user.setPassword(passwordEncoder.encode(password));
     user.setRole(Role.CUSTOMER);
 
     userRepository.save(user);
@@ -88,7 +94,8 @@ public class AuthService {
                   return new IllegalArgumentException("Invalid email or password");
                 });
 
-    if (!user.isEnabled() || !passwordEncoder.matches(request.password(), user.getPassword())) {
+    String password = passwordEncryptionService.decryptPassword(request.password());
+    if (!user.isEnabled() || !passwordEncoder.matches(password, user.getPassword())) {
       log.warn("AuthService.login rejected: invalid credentials email={}", email);
       throw new IllegalArgumentException("Invalid email or password");
     }
@@ -214,7 +221,9 @@ public class AuthService {
                   return new IllegalArgumentException("No user found with this email");
                 });
 
-    user.setPassword(passwordEncoder.encode(newPassword));
+    String password = passwordEncryptionService.decryptPassword(newPassword);
+    validateNewPassword(password);
+    user.setPassword(passwordEncoder.encode(password));
     userRepository.save(user);
     log.info(
         "AuthService.resetPassword completed userId={} email={}", user.getId(), normalizedEmail);
@@ -288,5 +297,14 @@ public class AuthService {
               t.setStatus(RefreshToken.RevokedStatus.REVOKED);
               refreshTokenRepository.save(t);
             });
+  }
+
+  private void validateNewPassword(String password) {
+    if (password.length() < 8
+        || password.length() > 12
+        || !password.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$")) {
+      throw new IllegalArgumentException(
+          "Password must be 8-12 characters and include an uppercase letter, lowercase letter, and number");
+    }
   }
 }
