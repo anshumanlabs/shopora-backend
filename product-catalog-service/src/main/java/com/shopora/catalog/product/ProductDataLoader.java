@@ -1,5 +1,7 @@
 package com.shopora.catalog.product;
 
+import com.shopora.catalog.repository.ProductRepository;
+import com.shopora.catalog.repository.SellerRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;

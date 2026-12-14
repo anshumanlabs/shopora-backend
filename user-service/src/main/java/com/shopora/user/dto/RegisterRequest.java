@@ -3,7 +3,6 @@ package com.shopora.user.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 @Schema(description = "User registration request")
@@ -23,12 +22,9 @@ public record RegisterRequest(
         @Email(message = "Enter a valid email")
         String email,
     @Schema(
-            description = "Password (8-12 chars, uppercase+lowercase+number)",
-            example = "Pass1234",
+            description = "RSA-OAEP encrypted password, Base64 encoded",
+            example = "Base64-encoded ciphertext",
             requiredMode = Schema.RequiredMode.REQUIRED)
         @NotBlank
-        @Size(min = 8, max = 12, message = "Password must be 8-12 characters")
-        @Pattern(
-            regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).+$",
-            message = "Password must include an uppercase letter, lowercase letter, and number")
+        @Size(max = 512, message = "Encrypted password is too long")
         String password) {}

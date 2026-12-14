@@ -1,5 +1,6 @@
-package com.shopora.catalog.product;
+package com.shopora.catalog.repository;
 
+import com.shopora.catalog.product.Product;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;

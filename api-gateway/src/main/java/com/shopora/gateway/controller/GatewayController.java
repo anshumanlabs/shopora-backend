@@ -114,6 +114,7 @@ public class GatewayController {
 
     if (path.startsWith("/api/v1/auth/register")
         || path.startsWith("/api/v1/auth/login")
+        || path.startsWith("/api/v1/auth/public-key")
         || path.startsWith("/api/v1/auth/validate")
         || path.startsWith("/api/v1/auth/refresh")
         || path.startsWith("/api/v1/auth/forgot-password")

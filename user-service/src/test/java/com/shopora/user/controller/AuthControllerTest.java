@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.shopora.user.dto.RefreshTokenResponse;
 import com.shopora.user.exception.GlobalExceptionHandler;
+import com.shopora.user.security.PasswordEncryptionService;
 import com.shopora.user.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,13 +18,15 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class AuthControllerTest {
 
   private AuthService authService;
+  private PasswordEncryptionService passwordEncryptionService;
   private MockMvc mockMvc;
 
   @BeforeEach
   void setUp() {
     authService = org.mockito.Mockito.mock(AuthService.class);
+    passwordEncryptionService = org.mockito.Mockito.mock(PasswordEncryptionService.class);
     mockMvc =
-        MockMvcBuilders.standaloneSetup(new AuthController(authService))
+        MockMvcBuilders.standaloneSetup(new AuthController(authService, passwordEncryptionService))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
   }

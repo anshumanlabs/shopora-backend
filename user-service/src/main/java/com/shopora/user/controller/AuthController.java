@@ -2,11 +2,13 @@ package com.shopora.user.controller;
 
 import com.shopora.user.dto.AuthResponse;
 import com.shopora.user.dto.LoginRequest;
+import com.shopora.user.dto.PasswordEncryptionKeyResponse;
 import com.shopora.user.dto.RefreshTokenRequest;
 import com.shopora.user.dto.RefreshTokenResponse;
 import com.shopora.user.dto.RegisterRequest;
 import com.shopora.user.dto.ResetPasswordRequest;
 import com.shopora.user.dto.TokenValidationResponse;
+import com.shopora.user.security.PasswordEncryptionService;
 import com.shopora.user.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -18,6 +20,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -33,10 +36,21 @@ public class AuthController {
   private static final Logger log = LoggerFactory.getLogger(AuthController.class);
 
   private final AuthService authService;
+  private final PasswordEncryptionService passwordEncryptionService;
 
-  public AuthController(AuthService authService) {
+  public AuthController(
+      AuthService authService, PasswordEncryptionService passwordEncryptionService) {
     this.authService = authService;
+    this.passwordEncryptionService = passwordEncryptionService;
     log.info("AuthController initialized");
+  }
+
+  @Operation(summary = "Get the public key for encrypting passwords")
+  @GetMapping("/public-key")
+  public ResponseEntity<PasswordEncryptionKeyResponse> getPasswordEncryptionKey() {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(new PasswordEncryptionKeyResponse(passwordEncryptionService.getPublicKeyBase64()));
   }
 
   @Operation(

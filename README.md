@@ -28,6 +28,12 @@ cd user-service
 ```
 The frontend must be started with `VITE_DATA_SOURCE=api` (see `shopora/.env.development`) to talk to the backend instead of localStorage.
 
+## Password request encryption
+
+The UI fetches `/api/v1/auth/public-key` and sends login, registration, and password-reset passwords as Base64-encoded RSA-OAEP (SHA-256) ciphertext. The user service decrypts them before BCrypt verification/storage. Email and other request fields are unchanged. HTTPS is still required in production to protect the public-key exchange from tampering.
+
+The local profile generates an ephemeral key automatically. For production, activate the `prod` Spring profile and set `AUTH_PASSWORD_PRIVATE_KEY` to the Base64-encoded DER PKCS#8 RSA private key (at least 2048 bits) using your deployment secret manager. Do not commit the private key. All user-service instances must use the same key.
+
 ## Verified end-to-end flows (through gateway :8080)
 - `GET /api/products` → 10 seeded products
 - `POST /api/v1/auth/register` + `POST /api/v1/auth/login` → JWT
